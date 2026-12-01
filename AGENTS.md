@@ -1,0 +1,6 @@
+# Arbejde på Get a Job Hobo-prototypen
+
+- Prototypens brugerflade ligger på branchen `prototype/company-profiles-and-pdf-fix` og dens eget Vercel-preview. `get-a-job-hobo.vercel.app` viser brugerfladen fra `main`. Prototypen bruger efter aftale AI-endpointet på produktionsadressen, selv om brugerfladen ligger på preview-adressen.
+- Ved en melding om en manglende funktion skal du først identificere den adresse og branch, brugeren ser. Sammenlign den med den relevante version, før du retter kode. Ved ændringer af prototypen skal du arbejde i prototypebranchen. Ændr kun `main`, når opgaven omfatter produktion eller det fælles endpoint. Behandl en overførsel af UI mellem brancherne som en særskilt opgave.
+- Afgræns ændringer til det, der er bedt om. Før en ændring i jobvurderingen eller ansøgningsflowet afsluttes, så gennemgå ændringslisten og kontrollér de berørte eksisterende valg på den rigtige branch. Brug et job med et ubesvaret krav med delvis evidens til at kontrollere afklaringsspørgsmål, svarmuligheder og **Vurdér igen**. Kontrollér også kontaktfelt og længdevalg, hvis ændringen berører de sider.
+- Ved deployment skal du verificere både branch, commit og adresse i Vercel. Angiv tydeligt, om linket fører til prototypen eller produktionen.

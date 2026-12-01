@@ -2640,10 +2640,10 @@ async function makeProposals(){
   if(!analysisReady)throw new Error(state.applicationAnalysisNotice||'Jobopslaget kunne ikke analyseres.');
   if(getApplicationAnalysisKey()!==targetJobKey)throw new Error('Det aktive jobopslag er ændret. Start genereringen igen.');
   const p=getApplicationPreferences();
-  state.proposalNotice='Jobanalysen er klar. Sprogmodellen skriver og gennemgår tre udkast.';
+  state.proposalNotice='Jobanalysen er klar. Afventer tre udkast med Copywriter-redigering.';
   persist();renderProposals();
   const modal=el('aiThinkingModal');if(modal)modal.dataset.draftPhase='writing';
-  setDraftModalProgress(50,'Skriver og redigerer','Forespørgslen sendes nu til sprogmodellen.',1,false);
+  setDraftModalProgress(50,'Afventer AI-svar','Afventer svar på skrivning og Copywriter-redigering.',1,false);
   if(el('aiThinkingStatus'))el('aiThinkingStatus').textContent='Afventer svar fra AI-generatoren…';
   const response=await fetch(settings.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+settings.code},body:JSON.stringify({task:'application-drafts',cv:draftCvContext,candidateClarifications:confirmedClarifications,job:jobText,title:j.title||state.jobtitle||'',company,contactName:contact,greetingLine,authorName:'Jacob',applicationPreferences:{length:p.lengthKey,targetLines:p.lines,includeExamples:p.includeExamples,toneOfVoice:p.toneOfVoice,themes:p.themes,weights:p.weights}}),signal:AbortSignal.timeout(290000)});
   let data;try{data=await response.json()}catch(e){data=null}
@@ -3860,7 +3860,7 @@ function updateAiThinkingModal(){
    setDraftModalProgress(15,'Jobanalyse','Kontrollerer om jobanalysen er klar; henter den om nødvendigt.',0,false);
    if(el('aiThinkingStatus'))el('aiThinkingStatus').textContent='Afventer jobanalyse…';
   }else if(phase==='writing'){
-   setDraftModalProgress(50,'Afventer AI-svar','Forespørgslen er sendt. Den interne fremdrift er ikke kendt.',1,false);
+   setDraftModalProgress(50,'Afventer AI-svar','Afventer svar på skrivning og Copywriter-redigering.',1,false);
    if(el('aiThinkingStatus'))el('aiThinkingStatus').textContent='Afventer svar fra AI-generatoren…';
   }
   return;

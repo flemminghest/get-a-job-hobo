@@ -2616,6 +2616,23 @@ function updateApplicationExampleSetting(){
  const step=document.querySelector('.app-example-step');if(step)step.classList.toggle('is-disabled',!checked);
  const hint=el('appExampleHint');if(hint)hint.innerHTML=checked?'<span aria-hidden="true">ⓘ</span> Eksemplerne tilpasses den valgte længde og udelades, hvis der ikke findes et relevant belæg i dit CV.':'<span aria-hidden="true">ⓘ</span> Ansøgningen skrives uden særskilte eksempler fra CV’et.';
 }
+function enforceFixedApplicationFrame(rawText, title){
+ let text=String(rawText||'').replace(/\r\n?/g,'\n').trim();
+ const greetingMatch=text.match(/^\s*((?:KÆRE|Kære)\s+[^\n]+)/i);
+ const greeting=greetingMatch?greetingMatch[1].trim():'';
+ if(greetingMatch)text=text.slice(greetingMatch[0].length).trim();
+ const signoffMatch=text.match(/\n+(?:Mange hilsner|Venlig hilsen|Med venlig hilsen|Bedste hilsner|Mvh\.?)\s*\n+\s*\/\/Jacob\s*$/i);
+ if(signoffMatch)text=text.slice(0,signoffMatch.index).trim();
+ const cleanTitle=String(title||'').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
+ const intro='Jeg synes, stillingen'+(cleanTitle?' som '+cleanTitle:'')+' lyder som en spændende mulighed for at bruge mine kompetencer til at skabe værdi hos jer.';
+ const closing='Jeg vil glæde mig til at fortælle mere om, hvad jeg kan bidrage med, og håber, I har lyst til at møde mig.';
+ const firstSentence=text.match(/^(.+?[.!?])(?:\s+|$)/s);
+ if(firstSentence&&(firstSentence[1]===intro||/^(?:Jeg (?:søger|synes|blev|vil gerne|ønsker|er interesseret|motiveres)|Jeres (?:arbejde|indsats|ambition|opslag|mål)|Stillingen|Muligheden)\b/i.test(firstSentence[1]))){
+  text=text.slice(firstSentence[0].length).trim();
+ }
+ text=text.replace(/(?:^|\s)(?:Jeg håber|Jeg vil glæde mig|Jeg glæder mig|Jeg ser frem til|Jeg håber at|Jeg vil gerne (?:fortælle|møde|høre))[^.!?]*[.!?]\s*$/i,'').trim();
+ return (greeting?greeting+'\n\n':'')+intro+'\n\n'+text+'\n\n'+closing+'\n\nMange hilsner\n//Jacob';
+}
 async function makeProposals(){
  if(state.generatingProposals)return;
  const j=state.activeJob;if(!j){notify('proposalState','Analysér et job først, så forslagene kan målrettes det konkrete stillingsopslag.','warnbox');return}
@@ -2652,7 +2669,7 @@ async function makeProposals(){
   if(usesSharedProductionAi()&&data.styleVersion!=='v2')throw new Error('Produktions-endpointet returnerede ikke den forventede stilprofil v2. Kontrollér deployment.');
   if(modal)modal.dataset.draftPhase='validating';
   setDraftModalProgress(90,'Kontrollerer svaret','Tre forslag modtaget. Kontrollerer struktur og pladsholdere.',2,false);
-  const texts=data.drafts.map(x=>String(x?.text||'').trim());
+  const texts=data.drafts.map(x=>enforceFixedApplicationFrame(String(x?.text||'').trim(),j.title||state.jobtitle||''));
   if(texts.some(t=>!t||/\[Dit navn\]|Eksempelvirksomhed|MANGLER INFO/i.test(t)))throw new Error('Et forslag var tomt eller indeholdt en pladsholder.');
   if(new Set(texts).size!==3)throw new Error('AI returnerede ikke tre forskellige forslag.');
   if(getApplicationAnalysisKey()!==targetJobKey)throw new Error('Det aktive jobopslag er ændret. De tidligere forslag er bevaret.');

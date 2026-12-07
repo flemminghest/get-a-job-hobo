@@ -2625,13 +2625,12 @@ function enforceFixedApplicationFrame(rawText, title){
  if(signoffMatch)text=text.slice(0,signoffMatch.index).trim();
  const cleanTitle=String(title||'').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
  const intro='Jeg søger stillingen'+(cleanTitle?' som '+cleanTitle:'')+', fordi jeg ser en god sammenhæng mellem de opgaver, I beskriver, og den erfaring og tilgang, jeg kan bidrage med.';
- const closing='Jeg vil glæde mig til at fortælle mere om, hvad jeg kan bidrage med, og håber, I har lyst til at møde mig.';
+ text=text.split(intro).join('').trim();
  const firstSentence=text.match(/^(.+?[.!?])(?:\s+|$)/s);
- if(firstSentence&&(firstSentence[1]===intro||/^(?:Jeg (?:søger|synes|blev|vil gerne|ønsker|er interesseret|motiveres)|Jeres (?:arbejde|indsats|ambition|opslag|mål)|Stillingen|Muligheden)\b/i.test(firstSentence[1]))){
+ if(firstSentence&&/^(?:Jeg (?:søger|synes|blev|vil gerne|ønsker|er interesseret|motiveres)|Jeres (?:arbejde|indsats|ambition|opslag|mål|formål)|I (?:ønsker|vil|arbejder|har som mål)|Stillingen|Muligheden|Det (?:tiltaler mig|gør jobbet|gør stillingen|skyldes))\b/i.test(firstSentence[1])){
   text=text.slice(firstSentence[0].length).trim();
  }
- text=text.replace(/(?:^|\s)(?:Jeg håber|Jeg vil glæde mig|Jeg glæder mig|Jeg ser frem til|Jeg håber at|Jeg vil gerne (?:fortælle|møde|høre))[^.!?]*[.!?]\s*$/i,'').trim();
- return (greeting?greeting+'\n\n':'')+intro+'\n\n'+text+'\n\n'+closing+'\n\nMange hilsner\n//Jacob';
+ return (greeting?greeting+'\n\n':'')+intro+(text?'\n\n'+text:'')+'\n\nMange hilsner\n//Jacob';
 }
 async function makeProposals(){
  if(state.generatingProposals)return;

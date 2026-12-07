@@ -2624,7 +2624,7 @@ function enforceFixedApplicationFrame(rawText, title){
  const signoffMatch=text.match(/\n+(?:Mange hilsner|Venlig hilsen|Med venlig hilsen|Bedste hilsner|Mvh\.?)\s*\n+\s*\/\/Jacob\s*$/i);
  if(signoffMatch)text=text.slice(0,signoffMatch.index).trim();
  const cleanTitle=String(title||'').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
- const intro='Jeg synes, stillingen'+(cleanTitle?' som '+cleanTitle:'')+' lyder som en spændende mulighed for at bruge mine kompetencer til at skabe værdi hos jer.';
+ const intro='Jeg søger stillingen'+(cleanTitle?' som '+cleanTitle:'')+', fordi jeg ser en god sammenhæng mellem de opgaver, I beskriver, og den erfaring og tilgang, jeg kan bidrage med.';
  const closing='Jeg vil glæde mig til at fortælle mere om, hvad jeg kan bidrage med, og håber, I har lyst til at møde mig.';
  const firstSentence=text.match(/^(.+?[.!?])(?:\s+|$)/s);
  if(firstSentence&&(firstSentence[1]===intro||/^(?:Jeg (?:søger|synes|blev|vil gerne|ønsker|er interesseret|motiveres)|Jeres (?:arbejde|indsats|ambition|opslag|mål)|Stillingen|Muligheden)\b/i.test(firstSentence[1]))){

@@ -61,13 +61,50 @@ function searchProfile(){
  const loc=String((el('jobSearchLocation')?.value??el('networkSearchLocation')?.value??state.networkSearchLocation)||'Frederiksberg, København og omegn, Danmark').trim();
  return {terms:terms.length?terms:profileTermsFromCV(),location:loc.slice(0,300)||'København og omegn'};
 }
+function selectedJobDistanceLimit(){const raw=Number(state.jobDistanceMaxKm);return Number.isFinite(raw)?Math.max(0,Math.min(300,Math.round(raw/5)*5)):50}
+function opportunityDistanceKm(item){const raw=item&&item.companyFacts&&item.companyFacts.distanceKm;if(raw===undefined||raw===null||String(raw).trim()==='')return null;const normalized=String(raw).trim().replace(/\s/g,'').replace(',','.');const match=normalized.match(/-?\d+(?:\.\d+)?/);if(!match)return null;const distance=Number(match[0]);return Number.isFinite(distance)&&distance>=0?distance:null}
+function updateJobDistanceFilter(value){const parsed=Number(value);state.jobDistanceMaxKm=Number.isFinite(parsed)?Math.max(0,Math.min(300,Math.round(parsed/5)*5)):50;const limit=selectedJobDistanceLimit();if(el('jobDistanceSlider'))el('jobDistanceSlider').value=String(limit);if(el('jobDistanceValue'))el('jobDistanceValue').textContent=limit+' km';persist();renderJobOpportunities()}
 function syncOpportunityInputs(){
  if(el('jobSearchTerms'))el('jobSearchTerms').value=state.networkSearchTerms||profileTermsFromCV().join(', ');
  if(el('jobSearchLocation'))el('jobSearchLocation').value=state.networkSearchLocation||'Frederiksberg, København og omegn, Danmark';
+ if(el('distanceOriginInput'))el('distanceOriginInput').value=state.distanceOrigin||'';
+ if(el('jobDistanceSlider'))el('jobDistanceSlider').value=String(selectedJobDistanceLimit());
+ if(el('jobDistanceValue'))el('jobDistanceValue').textContent=selectedJobDistanceLimit()+' km';
  if(el('jobKeywordCount'))el('jobKeywordCount').textContent=parseTerms(state.networkSearchTerms).length;
  if(el('jobOpportunityCount'))el('jobOpportunityCount').textContent=(state.jobOpportunities||[]).length;
  if(el('jobTrackedCount'))el('jobTrackedCount').textContent=(state.followUps||[]).filter(item=>item.type==='job').length;
  if(el('jobLastSearchLabel'))el('jobLastSearchLabel').textContent=state.jobLastSearch?new Date(state.jobLastSearch).toLocaleDateString('da-DK'):'Ikke søgt';
+ const originStatus=el('distanceOriginStatus');
+ if(originStatus){originStatus.className='distance-origin-status'+(state.distanceOrigin?' is-saved':'');originStatus.textContent=state.distanceOrigin?'Din placering er gemt lokalt. Afstande beregnes fra denne adresse/by, når adressen og arbejdsstedet kan geokodes.':'Afstand vises altid, når arbejdsstedet kan placeres. Standard uden gemt placering: Frederiksberg bymidte. Indtast din egen adresse/postnummer/by for at bruge din bopæl.';}
+}
+async function saveDistanceOrigin(){
+ const input=el('distanceOriginInput'),button=el('saveDistanceOriginButton'),status=el('distanceOriginStatus');
+ const value=String(input&&input.value||'').trim().slice(0,300);
+ let addressResolved=!value;
+ state.distanceOrigin=value;
+ if(value){try{localStorage.removeItem('gajh_company_geocode_'+normalizeInsightText(value));localStorage.removeItem('gajh_company_geocode_v2_'+normalizeInsightText(value))}catch(e){}}
+ persist();
+ if(button){button.disabled=true;button.textContent='Kontrollerer placering…'}
+ if(status){status.className='distance-origin-status';status.textContent=value?'Kontrollerer adressen og opdaterer afstandene…':'Placeringen er ryddet. Der bruges Frederiksberg bymidte som standard.'}
+ try{
+  if(value){
+   const coords=await geocodeDanishCompanyLocation(value,true);
+   if(!coords){
+    if(status){status.className='distance-origin-status is-warning';status.textContent='Adressen kunne ikke geokodes. Den er gemt, men der bruges midlertidigt Frederiksberg bymidte som standard. Prøv evt. postnummer + by i stedet for fuld adresse.'}
+   }else {addressResolved=true;if(status){status.className='distance-origin-status is-saved';status.textContent='Placering fundet: '+(coords.displayName||value)+'. Afstandene opdateres nu.'}}
+  }
+  await refreshOpportunityDistances();
+  if(status&&value&&addressResolved){
+   const usable=await geocodeDanishCompanyLocation(value,true);
+   if(usable){status.className='distance-origin-status is-saved';status.textContent='Din placering er gemt og fundet. Afstande vises som luftlinje fra denne placering.'}
+  }
+  if(status&&value&&!addressResolved){status.className='distance-origin-status is-warning';status.textContent='Din adresse kunne ikke placeres på kortet. Afstande er derfor ikke beregnet eller sorteret fra din adresse. Prøv postnummer og by.'}
+ }catch(error){
+  if(status){status.className='distance-origin-status is-warning';status.textContent='Placeringen er gemt, men geokodningen kunne ikke gennemføres. Standardafstanden fra Frederiksberg bruges foreløbigt.'}
+ }finally{
+  if(button){button.disabled=false;button.textContent='Gem min placering'}
+  persist();
+ }
 }
 function discoverQueries(kind,profile){
  const terms=profile.terms.slice(0,7).join(' '),loc=searchPhrase(profile.location||'København Danmark');
@@ -105,7 +142,7 @@ function directDanishLocation(value){
 }
 function explicitNonDanishLocation(value){
  const text=normalizeSearchText(value);
- return /\b(pakistan|islamabad|karachi|lahore|united kingdom|great britain|london|manchester|birmingham uk|united states|usa|new york|san francisco|california|texas|austin|canada|toronto|vancouver|india|mumbai|bangalore|australia|sydney|melbourne|singapore|dubai|uae|germany|berlin|munich|france|paris|netherlands|amsterdam|switzerland|zurich|poland|warsaw|spain|madrid|portugal|lisbon|italy|milan|sweden|stockholm|norway|oslo|finland|helsinki)\b/.test(text);
+ return /\b(south africa|cape town|johannesburg|new zealand|east tamaki|auckland|wellington|pakistan|islamabad|karachi|lahore|united kingdom|great britain|london|manchester|birmingham uk|united states|usa|new york|san francisco|california|texas|austin|canada|toronto|vancouver|india|mumbai|bangalore|australia|sydney|melbourne|singapore|dubai|uae|germany|berlin|munich|france|paris|netherlands|amsterdam|switzerland|zurich|poland|warsaw|spain|madrid|portugal|lisbon|italy|milan|sweden|stockholm|norway|oslo|finland|helsinki)\b/.test(text);
 }
 function getDanishJobScope(item,profile){
  const text=jobEvidenceText(item);
@@ -155,14 +192,14 @@ function jobLocationQuery(value){
  if(/\b(danmark|denmark|hele landet|hele danmark)\b/.test(text))return 'Denmark';
  return searchPhrase(value||'Denmark').split(/\s+/).filter(Boolean).slice(0,2).join(' ')||'Denmark';
 }
-function jobKeywordVariants(profile){return uniqueTerms((profile&&profile.terms||[]).map(searchPhrase).filter(term=>term.length>1)).slice(0,6)}
+function jobKeywordVariants(profile){return uniqueTerms((profile&&profile.terms||[]).map(searchPhrase).filter(term=>term.length>1)).slice(0,10)}
 function jobQueries(profile){
  const terms=jobKeywordVariants(profile),first=terms[0]||'marketing',second=terms[1]||first,third=terms[2]||second;
  const loc=jobLocationQuery(profile.location||'Frederiksberg, København og omegn, Danmark');
  const q=(domain,term,geo)=>'site:'+domain+' '+term+' '+geo;
  const perPortal=(id,label,targetSite,domain)=>{
   const primary=q(domain,first,loc+' job'),fallback=q(domain,first,'Denmark job');
-  const alternatives=uniqueTerms([second,third].filter(term=>term&&term!==first)).map(term=>q(domain,term,'Denmark job'));
+  const alternatives=uniqueTerms(terms.slice(1).filter(term=>term&&term!==first)).map(term=>q(domain,term,'Denmark job'));
   if(first===second&&first===third)alternatives.push(q(domain,first,'vacancy career'));
   return {id,label,targetSite,scope:'danish-jobs',query:primary,fallbackQuery:fallback,alternativeQueries:alternatives};
  };
@@ -171,7 +208,7 @@ function jobQueries(profile){
   perPortal('jobindex','Jobindex Danmark','jobindex.dk','jobindex.dk/jobannonce'),
   perPortal('indeed-dk','Indeed Danmark','indeed.com','dk.indeed.com/viewjob'),
   perPortal('jobnet','Jobnet · Danmark','jobnet.dk','jobnet.dk'),
-  perPortal('hk-jobportal','HK Jobportal · Danmark','hk.dk','hk.dk'),
+  perPortal('hk-jobportal','HK Jobportal · Danmark','hk.dk','hk.dk/omhk/job-i-hk-fagforening/job-i-hk'),
   perPortal('stepstone','StepStone Danmark','stepstone.dk','stepstone.dk'),
   perPortal('ofir','Ofir · Danmark','ofir.dk','ofir.dk'),
   perPortal('workindenmark','Workindenmark','workindenmark.dk','workindenmark.dk'),
@@ -179,6 +216,7 @@ function jobQueries(profile){
   perPortal('thehub','The Hub · danske startupjobs','thehub.io','thehub.io/jobs'),
   perPortal('it-jobbank','IT-Jobbank','it-jobbank.dk','it-jobbank.dk'),
   perPortal('jobsearch','Jobsearch.dk','jobsearch.dk','jobsearch.dk'),
+  perPortal('3f-jobs','3F · karriere','3f.dk','3f.dk/om-3f/job-i-3f/jobopslag'),
   perPortal('graduateland','Graduateland · graduatejobs','graduateland.com','graduateland.com/jobs'),
   {id:'career-sites',label:'Danske virksomheders karrieresider',targetSite:'',scope:'danish-jobs',query:first+' job '+loc+' Denmark',fallbackQuery:first+' job Denmark',alternativeQueries:uniqueTerms([second,third].filter(t=>t&&t!==first)).map(t=>t+' job Denmark')}
  ];
@@ -217,8 +255,27 @@ function matchedJobTerms(item,terms){
  const words=new Set(text.split(/\s+/).filter(Boolean));
  return (terms||[]).filter(term=>{
   const tokens=normalizeSearchText(term).split(/\s+/).filter(token=>token.length>1);
-  return tokens.length>0&&tokens.every(token=>words.has(token));
+  // Search terms are often phrases. Requiring every phrase word to appear in a
+  // short index snippet hid real roles; one meaningful word is enough to surface
+  // a candidate, while the card shows the actual word that matched.
+  return tokens.length>0&&(tokens.every(token=>words.has(token))||tokens.some(token=>token.length>=4&&words.has(token)));
  });
+}
+function matchedJobSignals(item,terms){
+ const text=normalizeSearchText([item&&item.jobTitle,item&&item.title,item&&item.description,item&&item.searchTags].filter(Boolean).join(' '));
+ const words=new Set(text.split(/\s+/).filter(Boolean));
+ return uniqueTerms((terms||[]).flatMap(term=>normalizeSearchText(term).split(/\s+/).filter(token=>token.length>1&&words.has(token))));
+}
+function formatJobLocation(value){
+ if(typeof value==='string')return value.trim();
+ if(Array.isArray(value))return value.map(formatJobLocation).filter(Boolean).join('; ');
+ if(!value||typeof value!=='object')return '';
+ const address=value.address&&typeof value.address==='object'?value.address:value;
+ return [value.name,value.streetAddress||address.streetAddress,value.postalCode||address.postalCode,value.addressLocality||address.addressLocality,value.addressRegion||address.addressRegion,typeof (value.addressCountry||address.addressCountry)==='string'?(value.addressCountry||address.addressCountry):(value.addressCountry&&value.addressCountry.name)||''].filter(part=>typeof part==='string'&&part.trim()).map(part=>part.trim()).filter((part,index,list)=>list.findIndex(other=>normalizeInsightText(other)===normalizeInsightText(part))===index).join(', ');
+}
+function rawPostingLocation(raw){
+ const values=[raw&&raw.jobLocation,raw&&raw.job_location,raw&&raw.workLocation,raw&&raw.work_location,raw&&raw.workplace,raw&&raw.locationName,raw&&raw.location_name,raw&&raw.city,raw&&raw.location,raw&&raw.address].map(formatJobLocation);
+ return values.find(value=>value&&!/^(?:denmark|danmark|dk|remote|remote jobs?)$/i.test(value.trim()))||'';
 }
 function mapResult(raw,query,terms,usedFallback){
  const url=canonicalSearchUrl(raw&&raw.url);if(!url)return null;
@@ -227,10 +284,11 @@ function mapResult(raw,query,terms,usedFallback){
  const title=String(raw.title||raw.name||parsed.hostname).trim().slice(0,500);
  const description=String(raw.description||raw.snippet||raw.content||'').replace(/\s+/g,' ').trim().slice(0,1200);
  const host=parsed.hostname.toLowerCase().replace(/^www\./,'');
- const pick=(...values)=>{for(const value of values){if(value!==undefined&&value!==null&&String(value).trim()!=='')return String(value).trim()}return ''};
+ const pick=(...values)=>{for(const value of values){const text=formatJobLocation(value);if(text)return text}return ''};
+ const postingLocation=rawPostingLocation(raw);
  const companyFacts={
   employeeCount:pick(raw.employeeCount,raw.employee_count,raw.employees,raw.companySize,raw.company_size,raw.employeeRange),
-  location:pick(raw.workLocation,raw.work_location,raw.location,raw.city,raw.address),
+  location:postingLocation,
   distanceKm:pick(raw.distanceKm,raw.distance_km),
   employeeRating:pick(raw.employeeSatisfaction,raw.employee_satisfaction,raw.employeeRating,raw.employee_rating,raw.ratingFromEmployees),
   ratingCount:pick(raw.employeeReviewCount,raw.employee_review_count,raw.workplaceReviewCount,raw.workplace_review_count),
@@ -247,8 +305,8 @@ function mapResult(raw,query,terms,usedFallback){
   url,
   domain:registrableDomain(parsed.hostname),
   description,
-  location:pick(raw.workLocation,raw.work_location,raw.location,raw.city,raw.country,raw.address),
-  jobLocation:pick(raw.workLocation,raw.work_location,raw.location,raw.city,raw.country,raw.address),
+  location:postingLocation,
+  jobLocation:postingLocation,
   country:pick(raw.country),
   postedAt:pick(raw.datePosted,raw.date_posted,raw.postedAt,raw.posted_at,raw.publishedAt,raw.published_at),
   employmentType:pick(raw.employmentType,raw.employment_type,raw.jobType,raw.job_type,raw.contractType,raw.contract_type),
@@ -295,8 +353,8 @@ function directJobDetailUrl(item){
  if(host==='ofir.dk'||host.endsWith('.ofir.dk'))return /\/(job|jobs|stilling|stillinger)\/[^/]+/.test(path);
  if(host==='workindenmark.dk'||host.endsWith('.workindenmark.dk'))return /\/(job|jobs|vacancy|vacancies|stillinger)\/[^/]+/.test(path);
  if(host==='jobdanmark.dk'||host.endsWith('.jobdanmark.dk'))return /\/(job|jobs|stilling|stillinger)\/[^/]+/.test(path);
- if(host==='hk.dk'||host.endsWith('.hk.dk'))return /\/(job|jobs|jobannonce|stillinger)\/[^/]+/.test(path);
- const segments=path.split('/').filter(Boolean),detailWords=['job','jobs','career','careers','vacancy','vacancies','stilling','stillinger','position','positions','opportunities'];
+ if(host==='hk.dk'||host.endsWith('.hk.dk'))return /\/omhk\/job-i-hk-fagforening\/job-i-hk\/\d+\/[^/]+/.test(path)||/\/(job|jobs|jobannonce|stillinger)\/[^/]+/.test(path);
+ const segments=path.split('/').filter(Boolean),detailWords=['job','jobs','jobopslag','jobannonce','career','careers','vacancy','vacancies','stilling','stillinger','position','positions','opportunities'];
  const ix=segments.findIndex(segment=>detailWords.includes(segment));
  return ix>=0&&segments.length>=ix+2&&!['search','all','category','categories','locations','teams','department'].includes(segments[ix+1]);
 }
@@ -314,17 +372,24 @@ function isLikelySpecificJobPosting(item,query){
  return false;
 }
 async function queryIndex(query,terms,profile){
- async function request(q){
-  const endpoint=LIVE_SEARCH_API+'?'+new URLSearchParams({q,page:'1',exact:'0'}).toString();
+ async function request(q,page){
+  const endpoint=LIVE_SEARCH_API+'?'+new URLSearchParams({q,page:String(page||1),exact:'0'}).toString();
   const data=await fetchJsonTimeout(endpoint,15000);
   if(!data||typeof data!=='object')throw new Error('Uventet svar fra webindekset.');
   if(data.error&&!Array.isArray(data.results))throw new Error(String(data.error));
-  return Array.isArray(data.results)?data.results:(Array.isArray(data.items)?data.items:[]);
+  return {
+   results:Array.isArray(data.results)?data.results:(Array.isArray(data.items)?data.items:[]),
+   totalPages:Number(data.totalPages||data.total_pages)||0,
+   hasNext:!!data.hasNext
+  };
  }
  function mapAndFilter(rows,usedFallback){
   return rows.map(row=>{
    if(!row||!safeHttpUrl(row.url))return null;
-   if(!isDanishJobResult(row,query,profile))return null;
+   const rawItem={url:row.url,domain:(()=>{try{return new URL(row.url).hostname}catch(e){return ''}})(),title:row.title||row.name||'',description:row.description||row.snippet||row.content||'',location:rawPostingLocation(row),country:formatJobLocation(row.country)||'',address:formatJobLocation(row.address)||''};
+   const geo=getDanishJobScope(rawItem,profile);
+   const geoCandidate=query.scope==='danish-jobs'&&!geo.eligible&&!explicitNonDanishLocation(jobEvidenceText(rawItem));
+   if(!isDanishJobResult(row,query,profile)&&!geoCandidate)return null;
    const item=mapResult(row,query,terms,usedFallback);if(!item)return null;
    if(query.scope==='danish-jobs'){
     item.matchedTerms=matchedJobTerms(item,terms);
@@ -343,7 +408,12 @@ async function queryIndex(query,terms,profile){
       scope={eligible:true,kind:'query-location',label:label+' · kontrollér arbejdssted'};
      }
     }
-    if(!scope.eligible)return null;
+    if(!scope.eligible){
+     if(explicitNonDanishLocation(jobEvidenceText(item)))return null;
+     scope={eligible:true,kind:'query-location',label:'Geografi skal bekræftes'};
+     item.matchStatus='candidate';
+    }else item.matchStatus='matched';
+    if(scope.kind==='remote-check'||scope.kind==='query-location')item.matchStatus='candidate';
     item.matchScope=scope.kind;item.matchScopeLabel=scope.label;
    }
    return item;
@@ -351,11 +421,24 @@ async function queryIndex(query,terms,profile){
  }
  const searchVariants=[query.query,query.fallbackQuery,...(query.alternativeQueries||[])].filter((value,index,all)=>value&&all.indexOf(value)===index);
  const unique=new Map(),errors=[],attempts=[];
- let totalRaw=0,totalMapped=0;
- for(let i=0;i<searchVariants.length;i++){
+ let totalRaw=0,totalMapped=0,pageBudget=36;
+ for(let i=0;i<searchVariants.length&&pageBudget>0;i++){
   const text=searchVariants[i];let rows=[];
   try{
-   rows=await request(text);
+   const firstPage=await request(text,1);
+   const availablePages=Math.max(1,firstPage.totalPages||(firstPage.hasNext?2:1));
+   const pageLimit=Math.min(3,pageBudget,availablePages);
+   pageBudget-=pageLimit;
+   const pageResponses=[firstPage];
+   for(let pageStart=2;pageStart<=pageLimit;pageStart+=5){
+    const pageEnd=Math.min(pageLimit,pageStart+4);
+    const extraPages=await Promise.allSettled(Array.from({length:pageEnd-pageStart+1},(_,index)=>request(text,pageStart+index)));
+    extraPages.forEach(result=>{
+     if(result.status==='fulfilled')pageResponses.push(result.value);
+     else errors.push(String(result.reason&&result.reason.message||result.reason).slice(0,140));
+    });
+   }
+   rows=pageResponses.flatMap(page=>page.results);
    totalRaw+=rows.length;
    const mapped=mapAndFilter(rows,i>0);
    totalMapped+=mapped.length;
@@ -363,13 +446,12 @@ async function queryIndex(query,terms,profile){
     const key=canonicalSearchUrl(item.url),old=unique.get(key);
     if(!old||item.matchedTerms.length>old.matchedTerms.length)unique.set(key,item);
    }
-   attempts.push({query:text,raw:rows.length,mapped:mapped.length,error:''});
+   attempts.push({query:text,raw:rows.length,mapped:mapped.length,pages:pageResponses.length,error:''});
   }catch(error){
    errors.push(String(error&&error.message||error).slice(0,140));
-   attempts.push({query:text,raw:0,mapped:0,error:String(error&&error.message||error).slice(0,140)});
+   attempts.push({query:text,raw:0,mapped:0,pages:0,error:String(error&&error.message||error).slice(0,140)});
   }
-  // Keep each portal quick, but try another keyword when the index has no usable match.
-  if(unique.size>=8)break;
+  // Continue through every eligible keyword until this portal's page budget is used.
  }
  if(!unique.size&&errors.length===searchVariants.length)throw new Error(errors.join(' / '));
  return {query,results:[...unique.values()],usedFallback:attempts.some((attempt,index)=>index>0&&attempt.mapped>0),diagnostics:{raw:totalRaw,mapped:totalMapped,attempts,errors}};
@@ -431,34 +513,66 @@ function renderCommunities(){
 }
 function renderDiscoveryResults(){renderProspects();renderCommunities()}
 
+function compactCompanySource(source){
+ if(!source||typeof source!=='object')return source;
+ const copy={...source};
+ delete copy.pageHtml;
+ if(typeof copy.pageContent==='string')copy.pageContent=copy.pageContent.slice(0,1200);
+ return copy;
+}
+function companySourceHost(source){
+ const raw=typeof source==='string'?source:(source&&source.url)||'';
+ const url=safeHttpUrl(raw);if(!url)return '';
+ try{return new URL(url).hostname.toLowerCase().replace(/^www\./,'')}catch(e){return ''}
+}
+function hostMatchesOne(host,domains){return domains.some(domain=>host===domain||host.endsWith('.'+domain))}
 function isDanishCompanySource(source){
- const raw=typeof source==='string'?source:(source&&source.url)||'';
- const url=safeHttpUrl(raw);if(!url)return false;
- let host='';try{host=new URL(url).hostname.toLowerCase().replace(/^www\./,'')}catch(e){return false}
- return ['krak.dk','jobindex.dk','jobrate.dk','proff.dk','estatistik.dk','ownr.dk','virk.dk','datacvr.virk.dk','cvr.dk'].some(domain=>host===domain||host.endsWith('.'+domain));
+ const host=companySourceHost(source);
+ return !!host&&hostMatchesOne(host,['krak.dk','jobindex.dk','jobrate.dk','proff.dk','estatistik.dk','ownr.dk','virk.dk','datacvr.virk.dk','cvr.dk']);
 }
-function isDanishRegistrySource(source){
- const raw=typeof source==='string'?source:(source&&source.url)||'';
- const url=safeHttpUrl(raw);if(!url)return false;
- let host='';try{host=new URL(url).hostname.toLowerCase().replace(/^www\./,'')}catch(e){return false}
- return ['krak.dk','jobindex.dk','jobrate.dk','proff.dk','estatistik.dk','ownr.dk','virk.dk','datacvr.virk.dk','cvr.dk'].some(domain=>host===domain||host.endsWith('.'+domain));
+function isWorkplaceReviewSource(source){
+ const host=companySourceHost(source);
+ return !!host&&hostMatchesOne(host,['jobindex.dk','jobrate.dk','glassdoor.com','glassdoor.co.uk','indeed.com','indeed.co.uk','kununu.com','comparably.com','greatplacetowork.dk','greatplacetowork.com']);
 }
+function isCompanyLookupSource(source){return isDanishCompanySource(source)||isWorkplaceReviewSource(source)}
+function isOfficialDanishCompanySource(source){
+ const host=companySourceHost(source);
+ return !!host&&hostMatchesOne(host,['virk.dk','datacvr.virk.dk','cvr.dk']);
+}
+const JOBINDEX_LOOKUP_VERSION='4';
 function curatedCompanyFacts(){return {}}
 function effectiveCompanyFacts(item){
  const stored=item&&item.companyFacts||{};
- const allSources=(Array.isArray(stored.sources)?stored.sources:[]).filter(source=>isDanishCompanySource(source));
- const hasDanishRegistry=allSources.some(source=>isDanishRegistrySource(source));
- const result={lookupStatus:stored.lookupStatus,lookupAt:stored.lookupAt,lookupError:stored.lookupError,sources:hasDanishRegistry?allSources:[]};
+ const allSources=(Array.isArray(stored.sources)?stored.sources:[]).filter(source=>isCompanyLookupSource(source));
+ const result={
+  lookupStatus:stored.lookupStatus,lookupAt:stored.lookupAt,lookupError:stored.lookupError,
+  employeeRatingFetchStatus:stored.employeeRatingFetchStatus||'',
+  employeeRatingCheckedAt:stored.employeeRatingCheckedAt||'',
+  employeeRatingAttemptedAt:stored.employeeRatingAttemptedAt||'',
+  jobindexCheckedAt:stored.jobindexCheckedAt||'',
+  employeeRatingLookupVersion:stored.employeeRatingLookupVersion||'',
+  sources:allSources,danishCompanyConfirmed:!!stored.danishCompanyConfirmed,
+  locationKind:stored.locationKind||'',distanceMethod:stored.distanceMethod||'',
+  distanceOriginLabel:stored.distanceOriginLabel||'',distanceTargetLabel:stored.distanceTargetLabel||'',
+  distanceMessage:stored.distanceMessage||'',distanceDestinationDisplay:stored.distanceDestinationDisplay||''
+ };
  const facts=['employeeCount','location','industry','foundedYear','companyType','employeeRating','ratingCount'];
  const factSources={};
- if(hasDanishRegistry){
-  for(const field of facts){
-   const source=stored.factSources&&stored.factSources[field];
-   if(source&&isDanishCompanySource(source)&&String(stored[field]||'').trim()){
-    result[field]=stored[field];factSources[field]=source;
-   }
+ for(const field of facts){
+  const source=stored.factSources&&stored.factSources[field];
+  const jobLocation=field==='location'&&stored.locationKind==='job'&&safeHttpUrl(source&&source.url);
+  const companyWebsiteAddress=field==='location'&&stored.locationKind==='company'&&hostMatchesOne(companySourceHost(source),[item&&item.domain||''])&&!isDanishJobPortalHost(item&&item.domain||'');
+  const greatPlaceEmployeeCount=field==='employeeCount'&&hostMatchesOne(companySourceHost(source),['greatplacetowork.dk','greatplacetowork.com']);
+  const sourceAllowed=(field==='employeeRating'||field==='ratingCount')?isWorkplaceReviewSource(source):(greatPlaceEmployeeCount||jobLocation||companyWebsiteAddress||isDanishCompanySource(source));
+  if(source&&sourceAllowed&&String(stored[field]||'').trim()){
+   result[field]=stored[field];factSources[field]=source;
   }
  }
+ const distanceSource=stored.factSources&&stored.factSources.distanceKm;
+ if(distanceSource&&hostMatchesOne(companySourceHost(distanceSource),['openstreetmap.org'])&&String(stored.distanceKm||'').trim()&&['virksomhedens adresse','jobbets arbejdssted'].includes(stored.distanceTargetLabel)){
+  result.distanceKm=stored.distanceKm;factSources.distanceKm=distanceSource;
+ }
+ if(stored.companyHighlight)result.companyHighlight=stored.companyHighlight;
  result.factSources=factSources;
  return result;
 }
@@ -476,16 +590,66 @@ function companyNameFromOpportunity(item){
  return 'Arbejdsgiver ikke oplyst';
 }
 function normalizeInsightText(value){return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()}
+function jobindexEvaluationUrl(company){
+ const name=String(company||'').trim();
+ return 'https://www.jobindex.dk/virksomhedsoversigt/resultat?'+new URLSearchParams({company:name,evaluate_tab:'0'}).toString();
+}
+async function fetchJobindexEvaluationSource(company){
+ const requestedSourceUrl=jobindexEvaluationUrl(company);
+ let fallback={url:requestedSourceUrl,title:String(company||'Virksomhed')+' — evalueringer på Jobindex',domain:'jobindex.dk',sourceLabel:'Jobindex · medarbejdertilfredshed',sourceType:'jobindex-company-evaluation'};
+ let responseData=null;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),40000);
+ try{
+  const response=await fetch('/api/jobindex-evaluations?company='+encodeURIComponent(String(company||'').trim()),{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+  const body=await response.json().catch(()=>null);
+  responseData=body&&typeof body==='object'?body:{ok:false,status:'invalid_proxy_response',message:'Serveren returnerede ikke gyldige Jobindex-data.'};
+  if(!response.ok){responseData.ok=false;responseData.status=responseData.status||'proxy_unavailable';}
+ }catch(error){
+  responseData={ok:false,status:error&&error.name==='AbortError'?'proxy_timeout':'proxy_unavailable',message:String(error&&error.message||error).slice(0,180)};
+ }finally{clearTimeout(timer)}
+ if(responseData&&safeHttpUrl(responseData.sourceUrl))fallback={...fallback,url:safeHttpUrl(responseData.sourceUrl)};
+ const rating=responseData&&responseData.rating;
+ const ratingCount=String(responseData&&responseData.ratingCount||'').trim();
+ const ratingLabel=String(responseData&&responseData.ratingLabel||'').trim();
+ const numericRating=Number(String(rating==null?'':rating).replace(',','.'));
+ const starsLabel=/^[★⭐☆]{5}$/.test(ratingLabel)?ratingLabel:
+  (Number.isInteger(numericRating)&&numericRating>=1&&numericRating<=5?'★'.repeat(numericRating)+'☆'.repeat(5-numericRating):'');
+ const displayRating=starsLabel||((rating!==undefined&&rating!==null)?String(rating):'');
+ let source={
+  ...fallback,
+  title:String(responseData&&responseData.pageTitle||fallback.title).slice(0,500),
+  description:String(responseData&&responseData.message||'Jobindex’ virksomhedsoversigt.').slice(0,1000),
+  jobindexFetchStatus:String(responseData&&responseData.status||'unknown'),
+  jobindexFetchMessage:String(responseData&&responseData.message||''),
+  jobindexAttemptedAt:new Date().toISOString(),
+  jobindexFetchedAt:(responseData&&responseData.checkedAt&&/^found$|^no_public_evaluation_data$/.test(String(responseData.status||'')))?String(responseData.checkedAt):'',
+  companyFacts:{
+   employeeRating:displayRating,
+   ratingLabel:starsLabel||ratingLabel,
+   ratingCount,
+   employeeRatingCheckedAt:(responseData&&responseData.checkedAt&&/^found$|^no_public_evaluation_data$/.test(String(responseData.status||'')))?String(responseData.checkedAt):''
+  }
+ };
+ // If the live Jobindex request has no complete data, try the existing indexed-context fallback too.
+ if(!(responseData&&responseData.ok&&rating!==undefined&&rating!==null&&ratingCount)){
+  const context=await enrichCompanyPageContext(fallback);
+  if(context&&context.pageContent){
+   source={...context,...source,pageContent:String(context.pageContent||'').slice(0,16000)};
+  }
+ }
+ return source;
+}
 function companyResultRelevant(result,company,item){
- if(!isDanishCompanySource(result))return false;
+ if(!isCompanyLookupSource(result))return false;
  const content=normalizeInsightText([result.title,result.description,result.url].join(' '));
  const target=normalizeInsightText(company);
- const tokens=target.split(/\s+/).filter(x=>x.length>=3);
+ const legalForms=new Set(['aps','as','a','s','ab','holding','group','inc','llc','ltd','limited','gmbh','plc','company','co']);
+ const tokens=target.split(/\s+/).filter(token=>token.length>=4&&!legalForms.has(token));
  const contentTokens=content.split(/\s+/);
  const matches=tokens.filter(token=>contentTokens.includes(token)).length;
  if(target&&content.includes(target))return true;
- if(tokens.length===1)return matches===1;
- return tokens.length>1&&matches>=Math.min(2,tokens.length);
+ // A distinctive brand-name token is enough after an exact, company-targeted source search.
+ return matches>0;
 }
 function companySourceHost(source){
  const url=safeHttpUrl(source&&source.url);
@@ -495,15 +659,20 @@ async function enrichCompanyPageContext(source){
  const host=companySourceHost(source),url=safeHttpUrl(source&&source.url);
  const isJobindex=host==='jobindex.dk'||host.endsWith('.jobindex.dk');
  const isKrak=host==='krak.dk'||host.endsWith('.krak.dk');
- if(!url||(!isJobindex&&!isKrak))return source;
- if(isJobindex&&!/\/virksomhed\//i.test(url))return source;
+ const isWorkplace=isWorkplaceReviewSource(source);
+ const isJobindexEvaluationPage=/\/virksomhedsoversigt\/resultat/i.test(String(url||''));
+ const isReviewProfile=/\/Reviews?\/|\/cmp\/|\/company\/|\/certificerede-arbejdspladser\/|\/arbejdsplads\/|\/Overview\/|working-at-|\/virksomhedsoversigt\/resultat/i.test(String(url||''));
+ if(!url||(!isJobindex&&!isKrak&&!isWorkplace))return source;
+ if(isJobindex&&!(/\/virksomhed\//i.test(url)||isJobindexEvaluationPage))return source;
  if(isKrak&&!/firma|virksomhed/i.test(url))return source;
+ if(isWorkplace&&!isReviewProfile)return source;
  try{
   const endpoint=COMPANY_CONTEXT_API+'?'+new URLSearchParams({url}).toString();
   const ctx=await fetchJsonTimeout(endpoint,10000);
-  const pageContent=String(ctx&&(ctx.content||ctx.summary||ctx.description)||'').replace(/\s+/g,' ').trim();
-  if(pageContent.length<60)return {...source,contextFetchStatus:'empty'};
-  return {...source,pageContent:pageContent.slice(0,16000),contextTitle:String(ctx.title||source.title||''),contextCoverage:String(ctx.coverage||'unknown'),contextFetchStatus:'ok'};
+  const pageContent=String(ctx&&(ctx.content||ctx.summary||ctx.description||ctx.text)||'').replace(/\s+/g,' ').trim();
+  const pageHtml=String(ctx&&(ctx.html||ctx.rawHtml||ctx.sourceHtml)||'').slice(0,30000);
+  if(pageContent.length<60&&!pageHtml.length)return {...source,contextFetchStatus:'empty'};
+  return {...source,pageContent:pageContent.slice(0,16000),pageHtml,contextTitle:String(ctx.title||source.title||''),contextCoverage:String(ctx.coverage||'unknown'),contextFetchStatus:'ok'};
  }catch(error){return {...source,contextFetchStatus:'failed',contextFetchError:String(error&&error.message||error).slice(0,180)}}
 }
 function haversineDistanceKm(lat1,lon1,lat2,lon2){
@@ -511,66 +680,291 @@ function haversineDistanceKm(lat1,lon1,lat2,lon2){
  const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;
  return 6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(Math.max(0,1-a)));
 }
-async function geocodeDanishCompanyLocation(location){
- const query=String(location||'').trim();if(!query)return null;
- const key='gajh_company_geocode_'+normalizeInsightText(query);
- try{const cached=localStorage.getItem(key);if(cached){const parsed=JSON.parse(cached);if(Number.isFinite(parsed.lat)&&Number.isFinite(parsed.lon))return parsed}}catch(e){}
- const endpoint=COMPANY_GEOCODE_API+'?'+new URLSearchParams({format:'jsonv2',countrycodes:'dk',limit:'1',q:query}).toString();
- const rows=await fetchJsonTimeout(endpoint,9000);
- if(!Array.isArray(rows)||!rows.length)return null;
- const value={lat:Number(rows[0].lat),lon:Number(rows[0].lon),displayName:String(rows[0].display_name||query),sourceUrl:'https://www.openstreetmap.org/'};
- if(!Number.isFinite(value.lat)||!Number.isFinite(value.lon))return null;
- try{localStorage.setItem(key,JSON.stringify(value))}catch(e){}
- return value;
+let companyGeocodeQueue=Promise.resolve();
+let companyGeocodeLastRequestAt=0;
+function requestCompanyGeocode(url){
+ const task=companyGeocodeQueue.then(async()=>{
+  const wait=Math.max(0,1100-(Date.now()-companyGeocodeLastRequestAt));
+  if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  companyGeocodeLastRequestAt=Date.now();
+  return fetchJsonTimeout(url,10000);
+ });
+ companyGeocodeQueue=task.catch(()=>{});
+ return task;
 }
+async function geocodeDanishCompanyLocation(location,addDenmarkSuffix=false){
+ const query=String(location||'').trim();if(!query)return null;
+ const key='gajh_company_geocode_v2_'+normalizeInsightText(query);
+ try{const cached=localStorage.getItem(key);if(cached){const parsed=JSON.parse(cached);if(Number.isFinite(parsed.lat)&&Number.isFinite(parsed.lon))return parsed;if(parsed.notFound===true&&Number(parsed.expiresAt)>Date.now())return null}}catch(e){}
+ const candidates=[query];
+ if(addDenmarkSuffix&&!/\b(?:denmark|danmark)\b/i.test(query))candidates.push(query+', Denmark');
+ const postalMatch=query.match(/^(\d{4})\s+(.+)$/);
+ if(addDenmarkSuffix&&postalMatch)candidates.push(postalMatch[1]+', '+postalMatch[2]+', Denmark');
+ const parts=query.split(/[,;|]/).map(value=>value.trim()).filter(Boolean);
+ if(parts.length>1){
+  const postalCity=parts.findIndex(value=>/\b\d{4}\s+[A-ZÆØÅa-zæøå]/.test(value));
+  if(postalCity>=0)candidates.push(parts[postalCity]);
+  const tail=parts.slice(-2).join(', ');
+  if(tail&&tail!==query)candidates.push(tail);
+ }
+ const seen=new Set();
+ for(const candidate of candidates){
+  const normalized=normalizeInsightText(candidate);if(!normalized||seen.has(normalized))continue;seen.add(normalized);
+  const endpoint=COMPANY_GEOCODE_API+'?'+new URLSearchParams({format:'jsonv2',countrycodes:'dk',limit:'1',q:candidate}).toString();
+  try{
+   const rows=await requestCompanyGeocode(endpoint);
+   if(!Array.isArray(rows)||!rows.length)continue;
+   const value={lat:Number(rows[0].lat),lon:Number(rows[0].lon),displayName:String(rows[0].display_name||candidate),sourceUrl:'https://www.openstreetmap.org/',matchedQuery:candidate};
+   if(!Number.isFinite(value.lat)||!Number.isFinite(value.lon))continue;
+   try{localStorage.setItem(key,JSON.stringify(value));localStorage.setItem('gajh_company_geocode_'+normalized,JSON.stringify(value))}catch(e){}
+   return value;
+  }catch(e){/* Try a less-specific Danish address before giving up. */}
+ }
+ try{localStorage.setItem(key,JSON.stringify({notFound:true,expiresAt:Date.now()+60*60*1000}))}catch(e){}
+ return null;
+}
+async function resolveDistanceOrigin(){
+ const raw=String(state.distanceOrigin||'').trim();
+ if(raw){
+  const coords=await geocodeDanishCompanyLocation(raw,true);
+  if(coords)return {...coords,personalized:true,originLabel:'din gemte placering'};
+  return null;
+ }
+ return {...FREDERIKSBERG_ORIGIN,displayName:FREDERIKSBERG_ORIGIN.label,personalized:false,originLabel:FREDERIKSBERG_ORIGIN.label,geocodeFailed:!!raw};
+}
+async function resolveJobPostingDestination(item,facts){
+ const generic=value=>/^(?:denmark|danmark|dk|remote|remote jobs?|remote\s*[·,-]\s*(?:denmark|danmark)|danmark\s*[·,-]\s*arbejdssted skal bekræftes|denmark\s*[·,-]\s*workplace to be confirmed)$/i.test(String(value||'').trim())||/(?:arbejdssted skal bekræftes|kontrollér arbejdssted|confirm workplace|location to be confirmed)/i.test(String(value||''));
+ const direct=String(item.jobLocation||item.location||item.city||'').trim();
+ if(direct&&!generic(direct))return direct;
+ const saved=String(facts&&facts.location||'').trim();
+ if(saved&&facts.locationKind==='job'&&!generic(saved))return saved;
+ if(item.distanceDestinationLookupAt&&Date.now()-Date.parse(item.distanceDestinationLookupAt)<6*60*60*1000)return '';
+ item.distanceDestinationLookupAt=new Date().toISOString();
+ const url=safeHttpUrl(item.url);if(!url)return '';
+ try{
+  const context=await fetchJsonTimeout(COMPANY_CONTEXT_API+'?'+new URLSearchParams({url}).toString(),18000);
+  const structured=[context&&context.jobLocation,context&&context.workLocation,context&&context.work_location,context&&context.job_location,context&&context.workplace,context&&context.address];
+  for(const value of structured){const text=typeof value==='string'?value:(value&&typeof value==='object'?[value.addressLocality,value.addressRegion,value.addressCountry,value.streetAddress].filter(Boolean).join(', '):'');if(text&&!generic(text))return String(text).trim().slice(0,180)}
+  const pageText=fullJobContextText(context);
+  const label=/(?:job\s+)?location|work\s+location|workplace|office\s+location|based\s+in|arbejdssted|arbejdsplads|lokation|arbejdsadresse/ig;
+  let match;while((match=label.exec(pageText))){const tail=pageText.slice(label.lastIndex,label.lastIndex+150);const value=(tail.match(/^\s*(?:is\s+)?[:–—-]?\s*([^\n|.;]{3,100})/i)||[])[1];if(value){const cleaned=value.trim().replace(/\s{2,}/g,' ');if(cleaned&&!generic(cleaned)&&!/^remote(?:ly)?$/i.test(cleaned))return cleaned.slice(0,180)}}
+ }catch(error){}
+ return '';
+}
+async function updateOpportunityDistance(item,facts){
+ if(!item)return false;
+ facts=facts||item.companyFacts||(item.companyFacts={});
+ const sourceLocation=String(facts.location||'').trim();
+ const candidates=[];
+ const isGenericLocation=value=>/^(?:denmark|danmark|dk|remote|remote jobs?|remote\s*[·,-]\s*(?:denmark|danmark)|danmark\s*[·,-]\s*arbejdssted skal bekræftes|denmark\s*[·,-]\s*workplace to be confirmed)$/i.test(String(value||'').trim())||/(?:arbejdssted skal bekræftes|kontrollér arbejdssted|confirm workplace|location to be confirmed)/i.test(String(value||''));
+ const source=facts.factSources&&facts.factSources.location;
+ const sourceHost=companySourceHost(source),itemHost=String(item.domain||'').toLowerCase().replace(/^www\./,'');
+ const verifiedCompanyAddress=facts.locationKind==='company'&&!isGenericLocation(sourceLocation)&&!!source&&safeHttpUrl(source.url)&&(isDanishCompanySource(source)||!!itemHost&&hostMatchesOne(sourceHost,[itemHost])&&!isDanishJobPortalHost(itemHost));
+ if(verifiedCompanyAddress)candidates.push({value:sourceLocation,kind:'company'});
+ const jobLocation=await resolveJobPostingDestination(item,facts);
+ if(jobLocation&&!isGenericLocation(jobLocation))candidates.push({value:jobLocation,kind:'job'});
+ else if(sourceLocation&&facts.locationKind==='job'&&!isGenericLocation(sourceLocation))candidates.push({value:sourceLocation,kind:'job'});
+ const usable=candidates.filter((candidate,index)=>candidate.value&&!isGenericLocation(candidate.value)&&candidates.findIndex(other=>normalizeInsightText(other.value)===normalizeInsightText(candidate.value))===index);
+ const destinationLabel=usable[0]&&usable[0].kind==='company'?'virksomhedens adresse':'jobbets arbejdssted';
+ if(!usable.length){
+  facts.distanceKm='';facts.distanceMessage='En verificeret firmaadresse eller joblokation mangler i de fundne kilder';
+  facts.distanceOriginLabel=String(state.distanceOrigin||'').trim()?'din gemte placering':'Frederiksberg bymidte (standard)';
+  facts.distanceTargetLabel='';
+  return false;
+ }
+ const origin=await resolveDistanceOrigin();
+ if(!origin){
+  facts.distanceKm='';facts.distanceMessage='Din gemte adresse kunne ikke geokodes; afstand er ikke beregnet';
+  facts.distanceOriginLabel='din gemte placering';facts.distanceTargetLabel=destinationLabel;
+  return false;
+ }
+ let resolved=null;
+ for(const candidate of usable){
+  const destination=await geocodeDanishCompanyLocation(candidate.value);
+  if(destination){resolved={candidate,destination};break}
+ }
+ if(!resolved){
+  facts.distanceKm='';
+  facts.distanceMessage='Arbejdsstedet blev fundet, men ingen af de fundne adresse-/stedangivelser kunne placeres sikkert på kortet';
+  facts.distanceOriginLabel=origin.originLabel;
+  return false;
+ }
+ const {candidate,destination}=resolved;
+ facts.distanceKm=haversineDistanceKm(origin.lat,origin.lon,destination.lat,destination.lon).toLocaleString('da-DK',{maximumFractionDigits:1});
+ facts.distanceMethod='Luftlinje';
+ facts.distanceOriginLabel=origin.personalized?'din gemte placering':(origin.geocodeFailed?'Frederiksberg bymidte (standard · gemt placering kunne ikke geokodes)':'Frederiksberg bymidte (standard)');
+ facts.distanceTargetLabel=candidate.kind==='company'?'virksomhedens adresse':'jobbets arbejdssted';
+ facts.distanceMessage='';
+ facts.distanceDestinationDisplay=destination.displayName||candidate.value;
+ facts.factSources=facts.factSources||{};
+ facts.factSources.distanceKm={url:destination.sourceUrl||'https://www.openstreetmap.org/',title:'OpenStreetMap-geokodning',domain:'openstreetmap.org'};
+ if(candidate.kind==='job'){
+  facts.location=candidate.value;facts.locationKind='job';
+  facts.factSources.location={url:safeHttpUrl(item.url),title:String(item.jobTitle||item.title||'Originalt jobopslag'),domain:String(item.domain||''),description:String(item.description||'').slice(0,1000)};
+ }
+ return true;
+}
+async function autoCalculateJobDistances(items){
+ const current=(items||[]).filter(item=>item&&state.jobOpportunities.includes(item));
+ let cursor=0,completed=0;
+ const status=el('jobSearchStatus');
+ const worker=async()=>{
+  while(cursor<current.length){
+   const item=current[cursor++];
+   if(!state.jobOpportunities.includes(item))continue;
+   item.companyFacts=item.companyFacts||{};
+   if(opportunityDistanceKm(item)!==null&&item.companyFacts.distanceOriginLabel&&['virksomhedens adresse','jobbets arbejdssted'].includes(item.companyFacts.distanceTargetLabel))continue;
+   try{await updateOpportunityDistance(item,item.companyFacts)}catch(error){item.companyFacts.distanceMessage=String(error&&error.message||error).slice(0,160)||'Afstand kunne ikke beregnes endnu'}
+   completed++;persist();renderJobOpportunities();
+   if(status&&unknownDistanceCountForJobs(current)>0)status.textContent='Afstand beregnes løbende: '+completed+' af '+current.length+' opslag kontrolleret. Kun opslag inden for '+selectedJobDistanceLimit()+' km vises.';
+  }
+ };
+ await Promise.all(Array.from({length:Math.min(3,current.length)},()=>worker()));
+}
+function unknownDistanceCountForJobs(items){return (items||[]).filter(item=>opportunityDistanceKm(item)===null).length}
+async function refreshOpportunityDistances(){
+ const jobs=(state.jobOpportunities||[]).filter(item=>item&&item.url);
+ let processed=0;
+ const status=el('distanceOriginStatus');
+ for(const item of jobs){
+  item.companyFacts=item.companyFacts||{};
+  await updateOpportunityDistance(item,item.companyFacts);
+  processed++;
+  persist();
+  renderJobOpportunities();
+  if(status){
+   status.className='distance-origin-status'+(state.distanceOrigin?' is-saved':'');
+   status.textContent='Afstande opdateres løbende: '+processed+' af '+jobs.length+' stillinger kontrolleret. Kort afstand er luftlinje; jobbet vises stadig, mens de øvrige adresser undersøges.';
+  }
+ }
+ if(!jobs.length){persist();renderJobOpportunities()}
+}
+function numericCompanyRating(value){const text=String(value==null?'':value).trim().replace(',','.');const match=text.match(/[1-5](?:\.\d)?/);if(!match)return null;const number=Number(match[0]);return Number.isFinite(number)&&number>=0&&number<=5?number:null}
 function applyCompanySourceFacts(sources,prior){
  const f={...(prior||{})},factSources={...(f.factSources||{})};
- const bodyOf=source=>String((source.title||'')+' '+(source.description||'')+' '+(source.pageContent||'')).replace(/\s+/g,' ');
- const fill=(field,value,source)=>{if(!String(f[field]||'').trim()&&value!==undefined&&value!==null&&String(value).trim()!==''){f[field]=String(value).trim();factSources[field]=source}};
- const prioritised=[...sources].sort((a,b)=>{const rank=source=>companySourceHost(source).includes('jobindex.dk')?0:companySourceHost(source).includes('krak.dk')?1:2;return rank(a)-rank(b)});
+ const bodyOf=source=>String((source.title||'')+' '+(source.description||'')+' '+(source.pageContent||'')+' '+(source.pageHtml||'')).replace(/\s+/g,' ');
+ const fill=(field,value,source)=>{if(!String(f[field]||'').trim()&&value!==undefined&&value!==null&&String(value).trim()!==''){f[field]=String(value).trim();factSources[field]=compactCompanySource(source)}};
+ const prioritised=[...(sources||[])].sort((a,b)=>{
+  const rank=source=>companySourceHost(source).includes('jobindex.dk')?0:companySourceHost(source).includes('krak.dk')?1:isWorkplaceReviewSource(source)?2:3;
+  return rank(a)-rank(b);
+ });
  for(const source of prioritised){
-  if(!isDanishCompanySource(source))continue;
-  const text=bodyOf(source),domain=String(source.domain||'').toLowerCase().replace(/^www\./,'');
-  const structured=source.companyFacts||{};
-  const workplace=domain==='jobindex.dk'||domain.endsWith('.jobindex.dk')||domain==='jobrate.dk'||domain.endsWith('.jobrate.dk');
+  if(!isCompanyLookupSource(source))continue;
+  const text=bodyOf(source),structured=source.companyFacts||{};
+  const isJobAd=String(source.sourceType||'')==='jobindex-ads-dk'||/\/jobannonce|\/jobs?\/|\/stilling/i.test(String(source.url||''));
+  const companyDataSource=isDanishCompanySource(source)&&!isJobAd;
+  const workplace=isWorkplaceReviewSource(source)&&!isJobAd;
   let m;
-  fill('employeeCount',structured.employeeCount||structured.employee_count||structured.employees||structured.companySize||structured.company_size||structured.employeeRange,source);
-  fill('location',structured.location||structured.workLocation||structured.work_location||source.location||source.city||source.address,source);
-  fill('industry',structured.industry||structured.sector,source);
-  fill('foundedYear',structured.foundedYear||structured.founded_year||structured.founded,source);
-  fill('companyType',structured.companyType||structured.company_type||structured.organizationType||structured.organization_type,source);
-  if(workplace){
-   fill('employeeRating',structured.employeeSatisfaction||structured.employee_satisfaction||structured.employeeRating||structured.employee_rating||structured.ratingFromEmployees,source);
-   fill('ratingCount',structured.employeeReviewCount||structured.employee_review_count||structured.workplaceReviewCount||structured.workplace_review_count||structured.ratingCount,source);
+  if(companyDataSource){
+   fill('employeeCount',structured.employeeCount||structured.employee_count||structured.employees||structured.companySize||structured.company_size||structured.employeeRange,source);
+   fill('location',structured.location||structured.workLocation||structured.work_location||source.location||source.city||source.address,source);
+   if(factSources.location)f.locationKind='company';
+   fill('industry',structured.industry||structured.sector,source);
+   fill('foundedYear',structured.foundedYear||structured.founded_year||structured.founded,source);
+   fill('companyType',structured.companyType||structured.company_type||structured.organizationType||structured.organization_type,source);
+   if(!f.employeeCount){
+    m=text.match(/(?:company size|antal ansatte|antal medarbejdere|employees|employee count|staff size)\s*[:\-]?\s*(\d{1,4}\s*[-–]\s*\d{1,4}|\d{1,3}(?:[.,\s]\d{3})*|\d{1,5})(?:\s*(?:employees|medarbejdere|ansatte))?/i);
+    if(m)fill('employeeCount',m[1].replace(/\s+/g,' ').trim(),source);
+   }
+   if(!f.employeeCount&&(m=text.match(/\b(\d{1,4}\s*[-–]\s*\d{1,4})\s*(?:employees|medarbejdere|ansatte)\b/i)))fill('employeeCount',m[1].replace(/\s+/g,' ').trim(),source);
+   if(!f.employeeCount&&(m=text.match(/\b(\d{1,5})\s+(?:ansatte|medarbejdere|employees)\b/i)))fill('employeeCount',m[1],source);
+   if(!f.foundedYear&&(m=text.match(/(?:stiftet|etableret|grundlagt|founded|registreringsdato)\D{0,32}\b(19\d{2}|20\d{2})\b/i)))fill('foundedYear',m[1],source);
+   if(!f.location&&(m=text.match(/(?:headquarters|headquartered|hovedkontor|location|lokation|adresse|address|besøgsadresse|postadresse)\s*[:\-]?\s*(.{3,100})/i))){
+    const location=m[1].split(/\b(?:company size|company type|type|founded|industry|specialties|employees|employee count|about us|visit website|revenue|virksomhedstype|antal ansatte|telefon|phone|CVR|kontakt|åbningstider)\b/i)[0].replace(/[|,;\s.]+$/,'').trim();
+    if(location&&location.length<=100){fill('location',location,source);if(factSources.location)f.locationKind='company'}
+   }
+   if(!f.location&&(m=text.match(/\b(\d{4}\s+[A-ZÆØÅ][A-Za-zÆØÅæøå .'-]{2,50})\b/))){fill('location',m[1].trim(),source);if(factSources.location)f.locationKind='company'}
+   if(!f.industry&&(m=text.match(/(?:branche|industry|sector|hovedbranche|branchekode)\s*[:\-]?\s*(.{3,70})/i))){
+    const industry=m[1].split(/\b(?:company size|company type|type|founded|headquarters|employees|specialties|about us|revenue)\b/i)[0].replace(/[|,;\s.]+$/,'').trim();
+    if(industry&&industry.length<=70)fill('industry',industry,source);
+   }
+   if(!f.companyType&&(m=text.match(/(?:company type|type|virksomhedsform|selskabsform|organization type)\s*[:\-]?\s*(privately held|public company|privately owned|private company|offentlig institution|aktieselskab|anpartsselskab|ApS|A\/S|I\/S|P\/S|limited|gmbh|llc|inc\.?)/i)))fill('companyType',m[1],source);
   }
-  if(!f.employeeCount){
-   m=text.match(/(?:company size|antal ansatte|antal medarbejdere|employees|employee count|staff size)\s*[:\-]?\s*(\d{1,4}\s*[-–]\s*\d{1,4}|\d{1,3}(?:[.,\s]\d{3})*|\d{1,5})(?:\s*(?:employees|medarbejdere|ansatte))?/i);
-   if(m)fill('employeeCount',m[1].replace(/\s+/g,' ').trim(),source);
+  if(workplace&&hostMatchesOne(companySourceHost(source),['greatplacetowork.dk','greatplacetowork.com'])&&!f.employeeCount){
+   m=text.match(/(?:antal medarbejdere i Danmark|employees in Denmark|number of employees in Denmark)\\s*[:\\-]?\\s*(\\d{1,5})/i);
+   if(m)fill('employeeCount',m[1],source);
   }
-  if(!f.employeeCount&&(m=text.match(/\b(\d{1,4}\s*[-–]\s*\d{1,4})\s*(?:employees|medarbejdere|ansatte)\b/i)))fill('employeeCount',m[1].replace(/\s+/g,' ').trim(),source);
-  if(!f.employeeCount&&(m=text.match(/\b(\d{1,5})\s+(?:ansatte|medarbejdere|employees)\b/i)))fill('employeeCount',m[1],source);
-  if(!f.employeeCount&&(m=text.match(/(?:medarbejderantal|antal medarbejdere|antal ansatte|virksomhedsstørrelse|company size|employees)\D{0,25}(\d{1,4}\s*[-–]\s*\d{1,4}|\d{1,5})/i)))fill('employeeCount',m[1].replace(/\s+/g,' ').trim(),source);
-  if(!f.foundedYear&&(m=text.match(/(?:stiftet|etableret|grundlagt|founded|registreringsdato)\D{0,32}\b(19\d{2}|20\d{2})\b/i)))fill('foundedYear',m[1],source);
-  if(!f.location&&(m=text.match(/(?:headquarters|headquartered|hovedkontor|location|lokation|adresse|address|besøgsadresse|postadresse)\s*[:\-]?\s*(.{3,100})/i))){
-   const location=m[1].split(/\b(?:company size|company type|type|founded|industry|specialties|employees|employee count|about us|visit website|revenue|virksomhedstype|antal ansatte|telefon|phone|CVR|kontakt|åbningstider)\b/i)[0].replace(/[|,;\s.]+$/,'').trim();
-   if(location&&location.length<=100)fill('location',location,source);
-  }
-  if(!f.location&&(m=text.match(/\b(\d{4}\s+[A-ZÆØÅ][A-Za-zÆØÅæøå .'-]{2,50})\b/)))fill('location',m[1].trim(),source);
-  if(!f.industry&&(m=text.match(/(?:branche|industry|sector|hovedbranche|branchekode)\s*[:\-]?\s*(.{3,70})/i))){
-   const industry=m[1].split(/\b(?:company size|company type|type|founded|headquarters|employees|specialties|about us|revenue)\b/i)[0].replace(/[|,;\s.]+$/,'').trim();
-   if(industry&&industry.length<=70)fill('industry',industry,source);
-  }
-  if(!f.companyType&&(m=text.match(/(?:company type|type|virksomhedsform|selskabsform|organization type)\s*[:\-]?\s*(privately held|public company|privately owned|private company|offentlig institution|aktieselskab|anpartsselskab|ApS|A\/S|I\/S|P\/S|limited|gmbh|llc|inc\.?)/i)))fill('companyType',m[1],source);
-  if(workplace&&!f.employeeRating){
-   m=text.match(/(?:medarbejdertilfredshed|arbejdspladsrating|employee rating|workplace rating|jobglæde|job satisfaction|samlet vurdering|rating value|ratingvalue|rating)\D{0,35}([1-5](?:[,.]\d)?)(?:\s*(?:\/\s*5|ud af 5|af 5|stjerner?|stars?))?/i)
-    ||text.match(/\b([1-5][,.]\d)\s*(?:\/\s*5|out of 5|ud af 5|stjerner af 5|stars? out of 5)\b/i);
-   if(m)fill('employeeRating',(m[1]||m[2]).replace(',','.'),source);
+  if(workplace&&hostMatchesOne(companySourceHost(source),['jobindex.dk'])&&!f.employeeRating){
+   // Jobindex may render the aggregate as a row of stars instead of a textual 4.2/5 value.
+   const rawHtml=String(source.pageHtml||'');
+   const htmlRating=rawHtml.match(/itemprop=["']ratingValue["'][^>]*content=["']([1-5](?:[,.]\d)?)["']/i)
+    ||rawHtml.match(/content=["']([1-5](?:[,.]\d)?)["'][^>]*(?:ratingValue|rating)/i);
+   const explicitJobindexRating=htmlRating
+    ||text.match(/(?:samlet vurdering|gennemsnitlig vurdering|arbejdspladsvurdering|rating|bedømmelse)\D{0,35}([1-5](?:[,.]\d)?)\b\s*(?:\/\s*5|af\s*5|ud af\s*5)?/i)
+    ||text.match(/\b([1-5](?:[,.]\d)?)\s*(?:\/\s*5|af\s*5|ud af\s*5)\b/i)
+    ||text.match(/\b([1-5])\s+stjerner\b/i);
+   if(explicitJobindexRating){
+    const value=Number(String(explicitJobindexRating[1]||explicitJobindexRating[2]).replace(',','.'));
+    if(Number.isFinite(value)&&value>=1&&value<=5)fill('employeeRating',value.toLocaleString('da-DK',{maximumFractionDigits:1}),source);
+   }
    if(!f.employeeRating){
-    const stars=text.match(/[★⭐☆]{4,5}/);
-    if(stars){const filled=(stars[0].match(/[★⭐]/g)||[]).length;const total=stars[0].length;if(total===5&&filled>=1)fill('employeeRating',filled.toFixed(1),source)}
+    const accessibleStars=String(source.pageHtml||'').match(/(?:aria-label|title)=["'][^"']*?([1-5](?:[,.]\d)?)\s*(?:out of 5|ud af 5|af 5|stars?|stjerner)[^"']*["']/i);
+    if(accessibleStars){
+     const value=Number(String(accessibleStars[1]).replace(',','.'));
+     if(Number.isFinite(value)&&value>=1&&value<=5)fill('employeeRating',value.toLocaleString('da-DK',{maximumFractionDigits:1}),source);
+    }
+    const starRows=[...text.matchAll(/[★⭐☆]{5}/g)];
+    if(starRows.length){
+     const row=starRows[0][0],filled=(row.match(/[★⭐]/g)||[]).length;
+     if(filled>0)fill('employeeRating',row,source);
+    }
    }
   }
-  if(workplace&&!f.ratingCount&&(m=text.match(/\b(\d{1,6})\s+(?:total\s+)?(?:(?:company|employee)\s+)?(?:anmeldelser|vurderinger|evalueringer|reviews|ratings)\b/i)))fill('ratingCount',m[1],source);
+  if(workplace&&!f.employeeRating){
+   const structuredRating=structured.employeeRating||structured.employeeSatisfaction||structured.employee_satisfaction||structured.employee_rating||structured.ratingFromEmployees||structured.rating;
+   const starsLabel=String(structured.ratingLabel||'').trim();
+   if(starsLabel&&/^[★⭐☆]{5}$/.test(starsLabel)){
+    fill('employeeRating',starsLabel,source);
+   }
+   if(!f.employeeRating&&structuredRating!==undefined&&structuredRating!==null&&String(structuredRating).trim()!==''){
+    const numeric=numericCompanyRating(structuredRating);
+    if(numeric!==null)fill('employeeRating',String(numeric).replace(',','.'),source);
+   }
+   if(!f.employeeRating){
+    const positivePct=text.match(/\b(100|[1-9]?\d)\s*%\s*(?:af medarbejderne|of employees)[\s\S]{0,220}(?:rigtig godt sted at arbejde|great place to work|positive workplace|positive experience|trives på arbejdet)/i);
+    if(positivePct){
+     const pct=Number(positivePct[1]);
+     if(pct>=0&&pct<=100)fill('employeeRating',pct+'% positive medarbejderoplevelse',source);
+    }
+    m=null;
+   if(!f.employeeRating){
+     m=text.match(/(?:employee|workplace|company|employer|overall|jobindex|indeed|glassdoor|kununu)?\s*(?:rating|rated|score|job satisfaction|jobglæde|medarbejdertilfredshed|arbejdspladsvurdering|samlet vurdering|evaluering)\D{0,45}([1-5](?:[,.]\d)?)(?:\s*(?:\/\s*5|out of 5|ud af 5|af 5|stjerner?|stars?))?/i)
+      ||text.match(/\b([1-5][,.]\d)\s*(?:\/\s*5|out of 5|ud af 5|stjerner af 5|stars? out of 5)\b/i)
+      ||text.match(/\b([1-5][,.]\d)\s*(?:based on|from)\s+[\d.,]+\s+(?:ratings|reviews|anmeldelser|vurderinger)\b/i);
+    }
+    if(m){
+     const possible=String(m[1]||m[2]||'').replace(',','.');
+     const ratingNumber=Number(possible);
+     if(Number.isFinite(ratingNumber)&&ratingNumber>=1&&ratingNumber<=5)fill('employeeRating',possible,source);
+    }
+    if(!f.employeeRating){
+     const stars=text.match(/[★⭐☆]{4,5}/);
+     if(stars){const filled=(stars[0].match(/[★⭐]/g)||[]).length;const total=stars[0].length;if(total===5&&filled>=1)fill('employeeRating',String(filled)+'.0',source)}
+    }
+   }
+  }
+  if(workplace&&!f.ratingCount){
+   const structuredCount=structured.ratingCount||structured.reviewCount||structured.evaluations||structured.employeeReviewCount;
+   if(structuredCount!==undefined&&structuredCount!==null&&String(structuredCount).trim()!==''){
+    const count=String(structuredCount).replace(/[.,](?=\d{3}(?:\D|$))/g,'').trim();
+    if(count)fill('ratingCount',count,source);
+   }
+   let countMatch=null;
+   if(hostMatchesOne(companySourceHost(source),['jobindex.dk'])){
+    countMatch=text.match(/\b([\d.,]{1,10})\s+evalueringer\b/i);
+   }
+   if(!countMatch){
+    const patterns=[
+     /\b([\d.,]{1,10})\s+(?:total\s+)?(?:(?:company|employee|employer)\s+)?(?:anmeldelser|vurderinger|evalueringer|medarbejderanmeldelser|employee reviews|company reviews|reviews|ratings)\b/i,
+     /(?:based on|baseret på|from)\s+([\d.,]{1,10})\s+(?:reviews|ratings|anmeldelser|vurderinger)/i
+    ];
+    for(const pattern of patterns){countMatch=text.match(pattern);if(countMatch)break}
+   }
+   if(countMatch){
+    const count=countMatch[1].replace(/[.,](?=\d{3}(?:\D|$))/g,'').trim();
+    if(count)fill('ratingCount',count,source);
+   }
+  }
  }
  f.factSources=factSources;return f;
 }
@@ -579,65 +973,176 @@ async function lookupCompanyInsights(indexOrItem){
  if(!item||!(state.jobOpportunities||[]).includes(item))return;
  const company=companyNameFromOpportunity(item);if(!company||company==='Virksomheden')return;
  item.companyFacts=item.companyFacts||{};
- if(item.companyFacts.lookupStatus==='loading')return;
+ if(item.companyFacts.lookupStatus==='loading'&&item.companyFacts.employeeRatingLookupVersion===JOBINDEX_LOOKUP_VERSION)return;
+ item.companyFacts.employeeRatingLookupVersion=JOBINDEX_LOOKUP_VERSION;
  item.companyFacts.lookupStatus='loading';persist();renderJobOpportunities();
+ // Calculate from the job's own location immediately while the more extensive employer lookup continues.
+ const earlyDistanceTask=(async()=>{
+  const facts=item.companyFacts;
+  if(opportunityDistanceKm(item)!==null&&facts.distanceOriginLabel&&['virksomhedens adresse','jobbets arbejdssted'].includes(facts.distanceTargetLabel))return true;
+  const jobLocation=String(item.jobLocation||item.location||item.city||'').trim();
+  const generic=/^(?:denmark|danmark|dk|remote|remote jobs?|remote\s*[·,-]\s*(?:denmark|danmark))$/i.test(jobLocation);
+  if(jobLocation&&!generic&&(!facts.location||facts.locationKind==='job')){
+   facts.location=jobLocation;facts.locationKind='job';facts.factSources=facts.factSources||{};
+   facts.factSources.location={url:safeHttpUrl(item.url),title:String(item.jobTitle||item.title||'Originalt jobopslag'),domain:String(item.domain||''),description:String(item.description||'').slice(0,1000)};
+  }
+  await updateOpportunityDistance(item,facts);
+  persist();renderJobOpportunities();
+ })().catch(()=>false);
  const q='"'+company.replace(/"/g,' ')+'"';
  const queries=[
-  {id:'krak-dk',label:'Krak · adresse, placering, telefon og firmadata',targetSite:'krak.dk',query:'site:krak.dk/firma '+q+' adresse postnummer ansatte CVR branche',fallbackQuery:'site:krak.dk '+q+' firmaprofil adresse telefon CVR antal ansatte'},
-  {id:'jobindex-dk',label:'Jobindex · virksomhedsprofil, antal medarbejdere og evalueringer',targetSite:'jobindex.dk',query:'site:jobindex.dk/virksomhed '+q+' evalueringer stjerner jobglæde antal medarbejdere om virksomheden',fallbackQuery:'site:jobindex.dk/virksomhed '+q+' evalueringer anmeldelser antal medarbejdere virksomhedsprofil'},
-  {id:'jobindex-ads-dk',label:'Jobindex · arbejdsgiver og arbejdssted',targetSite:'jobindex.dk',query:'site:jobindex.dk/jobannonce '+q+' arbejdssted virksomhed Danmark',fallbackQuery:'site:jobindex.dk '+q+' virksomhed adresse Danmark stilling'},
-  {id:'proff-dk',label:'Proff Danmark · CVR, branche og ansatte',targetSite:'proff.dk',query:'site:proff.dk '+q+' CVR antal ansatte adresse branche',fallbackQuery:'site:proff.dk '+q+' virksomhed CVR ansatte adresse'},
+  {id:'krak-dk',label:'Krak · adresse og firmadata',targetSite:'krak.dk',query:'site:krak.dk/firma '+q+' adresse postnummer CVR branche ansatte',fallbackQuery:'site:krak.dk '+q+' firmaprofil adresse CVR virksomhed'},
+  {id:'jobindex-dk',label:'Jobindex · virksomhedsprofil og jobtilfredshed',targetSite:'jobindex.dk',query:'site:jobindex.dk/virksomhed '+q+' evalueringer stjerner jobglæde medarbejdere antal medarbejdere',fallbackQuery:'site:jobindex.dk/virksomhed '+q+' arbejdspladsvurdering medarbejderanmeldelser'},
+  {id:'jobindex-reviews',label:'Jobindex · medarbejdervurderinger',targetSite:'jobindex.dk',query:'site:jobindex.dk/virksomhed '+q+' "evalueringer" "samlet vurdering"',fallbackQuery:'site:jobindex.dk '+q+' "jobglæde" OR "medarbejdertilfredshed"'},
+  {id:'jobrate-dk',label:'Jobrate · arbejdspladsvurderinger',targetSite:'jobrate.dk',query:'site:jobrate.dk/arbejdsplads '+q+' medarbejdervurdering rating anmeldelser',fallbackQuery:'site:jobrate.dk '+q+' arbejdsgiver anmeldelser jobtilfredshed'},
+  {id:'glassdoor-reviews',label:'Glassdoor · medarbejderanmeldelser',targetSite:'glassdoor.com',query:'site:glassdoor.com/Reviews/ '+q+' employee reviews overall rating company culture Denmark',fallbackQuery:'site:glassdoor.com '+q+' employer reviews rating work culture'},
+  {id:'indeed-reviews',label:'Indeed · virksomheds- og medarbejderanmeldelser',targetSite:'indeed.com',query:'site:indeed.com/cmp/ '+q+' company reviews rating employees Denmark',fallbackQuery:'site:dk.indeed.com/cmp/ '+q+' reviews company rating'},
+  {id:'kununu-reviews',label:'Kununu · medarbejdervurderinger',targetSite:'kununu.com',query:'site:kununu.com '+q+' arbeitgeber bewertungen kununu score Denmark',fallbackQuery:'site:kununu.com '+q+' reviews employer rating'},
+  {id:'great-place-to-work-dk',label:'Great Place to Work Danmark · medarbejderoplevelser',targetSite:'greatplacetowork.dk',query:'site:greatplacetowork.dk/certificerede-arbejdspladser '+q+' medarbejderoplevelser procent antal medarbejdere',fallbackQuery:'site:greatplacetowork.dk '+q+' medarbejdernes oplevelse af arbejdspladsen'},
+  {id:'great-place-to-work-global',label:'Great Place to Work · employee experience',targetSite:'greatplacetowork.com',query:'site:greatplacetowork.com '+q+' employee experience percentage employees',fallbackQuery:'site:greatplacetowork.com '+q+' employees say great place to work'},
+  {id:'proff-dk',label:'Proff · CVR, branche og ansatte',targetSite:'proff.dk',query:'site:proff.dk '+q+' CVR antal ansatte adresse branche',fallbackQuery:'site:proff.dk '+q+' virksomhed CVR ansatte adresse'},
   {id:'estatistik-dk',label:'eStatistik · danske virksomhedsdata',targetSite:'estatistik.dk',query:'site:estatistik.dk/virksomhed '+q+' CVR ansatte adresse branche etableret',fallbackQuery:'site:estatistik.dk '+q+' CVR dansk virksomhed ansatte adresse'},
   {id:'cvr-virk-dk',label:'CVR/Virk · officielt virksomhedsregister',targetSite:'virk.dk',query:'site:datacvr.virk.dk '+q+' CVR adresse branche antal ansatte',fallbackQuery:'site:virk.dk '+q+' CVR adresse branche ansatte'},
   {id:'ownr-dk',label:'Ownr · danske virksomhedsoplysninger',targetSite:'ownr.dk',query:'site:ownr.dk '+q+' CVR antal ansatte adresse stiftet branche',fallbackQuery:'site:ownr.dk '+q+' dansk virksomhed CVR'},
-  {id:'jobrate-dk',label:'Jobrate Danmark · arbejdspladsvurdering',targetSite:'jobrate.dk',query:'site:jobrate.dk/arbejdsplads '+q+' medarbejdervurdering',fallbackQuery:'site:jobrate.dk '+q+' arbejdsplads medarbejdere'}
+  {id:'broad-workplace',label:'Bred søgning · medarbejderoplevelser',query:q+' medarbejderanmeldelser arbejdsplads jobtilfredshed employee reviews rating Denmark',fallbackQuery:q+' employee reviews employer rating jobs workplace Denmark'}
  ];
+ const jobindexSource={
+  url:jobindexEvaluationUrl(company),
+  title:company+' — evalueringer på Jobindex',
+  domain:'jobindex.dk',
+  sourceLabel:'Jobindex · medarbejdertilfredshed',
+  sourceType:'jobindex-company-evaluation',
+  description:'Virksomhedens egen Jobindex-side med evalueringer af arbejdspladsen.'
+ };
  try{
-  const outcomes=await Promise.allSettled(queries.map(query=>queryIndex(query,[])));
-  const found=[],sourceErrors=outcomes.filter(outcome=>outcome.status==='rejected').length;
+  // Start Jobindex and the wider research at the same time, but surface Jobindex findings as soon as they return.
+  const jobindexContextPromise=fetchJobindexEvaluationSource(company);
+  const queryOutcomesPromise=Promise.allSettled(queries.map(query=>queryIndex(query,[])));
+  const jobindexRead=await jobindexContextPromise;
+  await earlyDistanceTask;
+  const priorFacts=item.companyFacts||{};
+  const jobindexFacts=applyCompanySourceFacts([jobindexRead],priorFacts);
+  const freshJobindexFacts=jobindexRead.companyFacts||{};
+  const freshJobindexSource=compactCompanySource(jobindexRead);
+  if(String(freshJobindexFacts.employeeRating||'').trim()){
+   jobindexFacts.employeeRating=String(freshJobindexFacts.employeeRating).trim();
+   jobindexFacts.factSources=jobindexFacts.factSources||{};
+   jobindexFacts.factSources.employeeRating=freshJobindexSource;
+  }
+  if(String(freshJobindexFacts.ratingCount||'').trim()){
+   jobindexFacts.ratingCount=String(freshJobindexFacts.ratingCount).trim();
+   jobindexFacts.factSources=jobindexFacts.factSources||{};
+   jobindexFacts.factSources.ratingCount=freshJobindexSource;
+  }
+  if((String(freshJobindexFacts.employeeRating||'').trim()||String(freshJobindexFacts.ratingCount||'').trim())&&String(freshJobindexFacts.employeeRatingCheckedAt||'').trim())jobindexFacts.employeeRatingCheckedAt=freshJobindexFacts.employeeRatingCheckedAt;
+  if(String(jobindexRead.jobindexFetchedAt||'').trim())jobindexFacts.jobindexCheckedAt=String(jobindexRead.jobindexFetchedAt);
+  jobindexFacts.employeeRatingAttemptedAt=String(jobindexRead.jobindexAttemptedAt||new Date().toISOString());
+  for(const key of ['distanceKm','distanceMethod','distanceOriginLabel','distanceTargetLabel','distanceMessage','distanceDestinationDisplay']){
+   if(priorFacts[key]!==undefined)jobindexFacts[key]=priorFacts[key];
+  }
+  if(priorFacts.factSources&&priorFacts.factSources.distanceKm)jobindexFacts.factSources.distanceKm=priorFacts.factSources.distanceKm;
+  if(priorFacts.locationKind==='job'&&priorFacts.location){
+   jobindexFacts.location=priorFacts.location;
+   jobindexFacts.locationKind='job';
+   jobindexFacts.factSources=jobindexFacts.factSources||{};
+   if(priorFacts.factSources&&priorFacts.factSources.location)jobindexFacts.factSources.location=priorFacts.factSources.location;
+  }
+  jobindexFacts.lookupStatus='loading';
+  jobindexFacts.employeeRatingFetchStatus=String(jobindexRead.jobindexFetchStatus||'unknown');
+  jobindexFacts.employeeRatingLookupVersion=JOBINDEX_LOOKUP_VERSION;
+  jobindexFacts.sources=[compactCompanySource(jobindexRead)];
+  jobindexFacts.danishCompanyConfirmed=false;
+  item.companyFacts=jobindexFacts;
+  rememberCompanyFacts(item);
+  persist();renderJobOpportunities();
+  const outcomes=await queryOutcomesPromise;
+  const found=[jobindexRead],sourceErrors=outcomes.filter(outcome=>outcome.status==='rejected').length;
   outcomes.forEach((outcome,i)=>{
    if(outcome.status!=='fulfilled')return;
    (outcome.value.results||[]).forEach(result=>{
-    if(!result||!isDanishCompanySource(result)||!safeHttpUrl(result.url)||!companyResultRelevant(result,company,item))return;
-    if(!found.some(old=>canonicalSearchUrl(old.url)===canonicalSearchUrl(result.url)))found.push({...result,sourceType:queries[i].id,sourceLabel:queries[i].label});
+    if(!result||!isCompanyLookupSource(result)||!safeHttpUrl(result.url)||!companyResultRelevant(result,company,item))return;
+    const key=canonicalSearchUrl(result.url);
+    const existing=found.findIndex(old=>canonicalSearchUrl(old.url)===key);
+    if(existing<0)found.push({...result,sourceType:queries[i].id,sourceLabel:queries[i].label});
+    else if(!found[existing].sourceType)found[existing].sourceType=queries[i].id;
    });
   });
+  const contextRank=source=>{
+   const host=companySourceHost(source);
+   if(host==='greatplacetowork.dk'||host.endsWith('.greatplacetowork.dk'))return 0;
+   if(host==='jobindex.dk'||host.endsWith('.jobindex.dk'))return 1;
+   if(host.includes('glassdoor'))return 2;
+   if(host.includes('indeed'))return 3;
+   if(host.includes('kununu'))return 4;
+   if(host==='krak.dk'||host.endsWith('.krak.dk'))return 5;
+   return 6;
+  };
   const contextCandidates=found.filter(source=>{
    const host=companySourceHost(source),url=String(source.url||'');
    return ((host==='jobindex.dk'||host.endsWith('.jobindex.dk'))&&/\/virksomhed\//i.test(url))
-    ||((host==='krak.dk'||host.endsWith('.krak.dk'))&&/firma|virksomhed/i.test(url));
-  }).slice(0,4);
-  const contextResults=await Promise.allSettled(contextCandidates.map(enrichCompanyPageContext));
+    ||((host==='krak.dk'||host.endsWith('.krak.dk'))&&/firma|virksomhed/i.test(url))
+    ||(isWorkplaceReviewSource(source)&&/\/Reviews?\/|\/cmp\/|\/company\/|\/certificerede-arbejdspladser\/|\/arbejdsplads\/|\/Overview\/|working-at-/i.test(url));
+  }).sort((a,b)=>{
+   const au=String(a.url||''),bu=String(b.url||'');
+   const aJobindex=/jobindex\.dk\/virksomhedsoversigt\/resultat/i.test(au)?-1:contextRank(a);
+   const bJobindex=/jobindex\.dk\/virksomhedsoversigt\/resultat/i.test(bu)?-1:contextRank(b);
+   return aJobindex-bJobindex;
+  }).slice(0,10);
+  const contextResults=await Promise.allSettled([jobindexContextPromise,...contextCandidates.map(enrichCompanyPageContext)]);
   contextResults.forEach((result,i)=>{
    if(result.status!=='fulfilled')return;
    const enhanced=result.value,target=found.findIndex(source=>canonicalSearchUrl(source.url)===canonicalSearchUrl(enhanced.url));
    if(target>=0)found[target]=enhanced;
   });
-  const registrySources=found.filter(source=>isDanishRegistrySource(source));
-  const confirmedDanish=registrySources.length>0;
-  const eligibleSources=confirmedDanish?found:[];
-  const nextFacts=confirmedDanish?applyCompanySourceFacts(eligibleSources,{}):{};
-  nextFacts.sources=eligibleSources.slice(0,12);
-  nextFacts.lookupStatus=(sourceErrors===queries.length&&!found.length)?'error':'done';
-  nextFacts.lookupAt=new Date().toISOString();
-  nextFacts.danishCompanyConfirmed=confirmedDanish;
-  if(nextFacts.location){
-   try{
-    const coords=await geocodeDanishCompanyLocation(nextFacts.location);
-    if(coords){
-     nextFacts.distanceKm=haversineDistanceKm(FREDERIKSBERG_ORIGIN.lat,FREDERIKSBERG_ORIGIN.lon,coords.lat,coords.lon).toLocaleString('da-DK',{maximumFractionDigits:1});
-     nextFacts.distanceMethod='Luftlinje fra Frederiksberg bymidte';
-     nextFacts.factSources={...(nextFacts.factSources||{}),distanceKm:{url:coords.sourceUrl,title:'OpenStreetMap geokodning',domain:'openstreetmap.org'}};
-    }
-   }catch(e){}
+  const registrySources=found.filter(source=>isOfficialDanishCompanySource(source));
+  const nextFacts=applyCompanySourceFacts(found,priorFacts);
+  // Keep the direct Jobindex evaluation as the authoritative source for rating and evaluation count.
+  const directJobindexFacts=jobindexRead.companyFacts||{};
+  const directJobindexSource=compactCompanySource(jobindexRead);
+  nextFacts.factSources=nextFacts.factSources||{};
+  if(String(directJobindexFacts.employeeRating||'').trim()){
+   nextFacts.employeeRating=String(directJobindexFacts.employeeRating).trim();
+   nextFacts.factSources.employeeRating=directJobindexSource;
   }
+  if((String(directJobindexFacts.employeeRating||'').trim()||String(directJobindexFacts.ratingCount||'').trim())&&String(directJobindexFacts.employeeRatingCheckedAt||'').trim())nextFacts.employeeRatingCheckedAt=String(directJobindexFacts.employeeRatingCheckedAt);
+  if(String(jobindexRead.jobindexFetchedAt||'').trim())nextFacts.jobindexCheckedAt=String(jobindexRead.jobindexFetchedAt);
+  nextFacts.employeeRatingAttemptedAt=String(jobindexRead.jobindexAttemptedAt||new Date().toISOString());
+  if(String(directJobindexFacts.ratingCount||'').trim()){
+   nextFacts.ratingCount=String(directJobindexFacts.ratingCount).trim();
+   nextFacts.factSources.ratingCount=directJobindexSource;
+  }
+  nextFacts.sources=found.slice(0,20).map(compactCompanySource);
+  nextFacts.lookupStatus=(sourceErrors===queries.length&&!found.length)?'error':'done';
+  nextFacts.employeeRatingFetchStatus=String(jobindexRead.jobindexFetchStatus||'unknown');
+  nextFacts.employeeRatingLookupVersion=JOBINDEX_LOOKUP_VERSION;
+  nextFacts.lookupAt=new Date().toISOString();
+  nextFacts.danishCompanyConfirmed=registrySources.length>0;
+  // A job's published location is a useful fallback when a company office address cannot be found.
+  if(!nextFacts.location){
+   const jobLocation=String(item.jobLocation||item.location||item.city||'').trim();
+   if(jobLocation&&!/^(?:denmark|danmark|dk|remote|remote jobs?)$/i.test(jobLocation)){
+    nextFacts.location=jobLocation;nextFacts.locationKind='job';
+    nextFacts.factSources=nextFacts.factSources||{};
+    nextFacts.factSources.location={url:safeHttpUrl(item.url),title:String(item.jobTitle||item.title||'Originalt jobopslag'),domain:String(item.domain||''),description:String(item.description||'').slice(0,1000)};
+   }
+  }
+  await updateOpportunityDistance(item,nextFacts);
   item.companyFacts=nextFacts;
+  rememberCompanyFacts(item);
   persist();renderJobOpportunities();
-  // Company enrichment is automatic and must not overwrite the job-search result status.
  }catch(error){
-  item.companyFacts={lookupStatus:'error',lookupError:String(error&&error.message||error).slice(0,220),sources:[],factSources:{}};
+  const jobLocation=String(item.jobLocation||item.location||item.city||'').trim();
+  const cached=state.companyFactsCache&&state.companyFactsCache[companyFactsCacheKey(company)];
+  const prior=item.companyFacts||{};
+  const facts=cached?mergeReusableCompanyFacts(cached,{...prior,lookupStatus:'error',lookupError:String(error&&error.message||error).slice(0,220)}):mergeReusableCompanyFacts(prior,{lookupStatus:'error',lookupError:String(error&&error.message||error).slice(0,220),sources:[],factSources:{}});
+  if(jobLocation&&!/^(?:denmark|danmark|dk|remote|remote jobs?)$/i.test(jobLocation)&&!facts.location){
+   facts.location=jobLocation;facts.locationKind='job';
+   facts.factSources.location={url:safeHttpUrl(item.url),title:String(item.jobTitle||item.title||'Originalt jobopslag'),domain:String(item.domain||''),description:String(item.description||'').slice(0,1000)};
+  }
+  await updateOpportunityDistance(item,facts);
+  item.companyFacts=facts;
+  rememberCompanyFacts(item);
   persist();renderJobOpportunities();
-  // Per-company lookup errors are shown in the individual insight card.
  }
 }
 async function autoLookupJobCompanyFacts(items){
@@ -651,10 +1156,11 @@ async function autoLookupJobCompanyFacts(items){
   if(!grouped.has(norm))grouped.set(norm,{name,items:[]});
   grouped.get(norm).items.push(item);
  });
- const queue=[...grouped.values()].filter(group=>group.name!=='Arbejdsgiver ikke oplyst'&&!group.items.some(item=>['done','loading','queued'].includes(item.companyFacts&&item.companyFacts.lookupStatus)));
+ const queue=[...grouped.values()].filter(group=>group.name!=='Arbejdsgiver ikke oplyst'&&!group.items.some(item=>{const facts=item.companyFacts||{};return facts.lookupStatus==='loading'&&facts.employeeRatingLookupVersion===JOBINDEX_LOOKUP_VERSION||facts.lookupStatus==='queued'&&facts.employeeRatingLookupVersion===JOBINDEX_LOOKUP_VERSION}));
  if(!queue.length)return;
  queue.forEach(group=>group.items.forEach(item=>{
   item.companyFacts=item.companyFacts||{};
+  item.companyFacts.employeeRatingLookupVersion=JOBINDEX_LOOKUP_VERSION;
   item.companyFacts.lookupStatus='queued';
  }));
  persist();renderJobOpportunities();
@@ -666,12 +1172,19 @@ async function autoLookupJobCompanyFacts(items){
    if(!seed)continue;
    try{
     seed.companyFacts=seed.companyFacts||{};
-    if(seed.companyFacts.lookupStatus==='done')continue;
     await lookupCompanyInsights(seed);
     const facts=seed.companyFacts||{lookupStatus:'done',sources:[],factSources:{}};
+    const siblingDistanceTasks=[];
     group.items.forEach(item=>{
-     if(item!==seed)item.companyFacts={...facts,sources:Array.isArray(facts.sources)?facts.sources.slice():[],factSources:{...(facts.factSources||{})}};
+     if(item!==seed){
+      const copied={...facts,sources:Array.isArray(facts.sources)?facts.sources.slice():[],factSources:{...(facts.factSources||{})}};
+      if(copied.locationKind==='job'){delete copied.location;delete copied.factSources.location;copied.locationKind=''}
+      delete copied.distanceKm;delete copied.distanceMethod;delete copied.distanceOriginLabel;delete copied.distanceTargetLabel;delete copied.distanceMessage;delete copied.distanceDestinationDisplay;delete copied.factSources.distanceKm;
+      item.companyFacts=copied;
+      siblingDistanceTasks.push(updateOpportunityDistance(item,copied).catch(()=>false));
+     }
     });
+    await Promise.all(siblingDistanceTasks);
     persist();renderJobOpportunities();
    }catch(error){
     group.items.forEach(item=>{item.companyFacts={...(item.companyFacts||{}),lookupStatus:'error',lookupError:String(error&&error.message||error).slice(0,180)}});
@@ -683,12 +1196,49 @@ async function autoLookupJobCompanyFacts(items){
 }
 function companyInsightBox(item,index){
  const f=effectiveCompanyFacts(item),clean=value=>String(value==null?'':value).trim(),company=companyNameFromOpportunity(item);
- const rating=clean(f.employeeRating),n=Number(rating.replace(',','.'));
- const ratingDisplay=rating&&Number.isFinite(n)&&n>=0&&n<=5?n.toLocaleString('da-DK',{maximumFractionDigits:1})+'/5':rating||'Ikke fundet';
+ const sources=Array.isArray(f.sources)?f.sources:[],factSources=f.factSources||{};
+ const jobindexHref=jobindexEvaluationUrl(company);
+ const jobindexRatingLink='<a class="job-company-fact-source" href="'+escapeHtml(jobindexHref)+'" target="_blank" rel="noopener noreferrer">Se evalueringer på Jobindex ↗</a>';
+ const rating=clean(f.employeeRating),ratingNumber=Number(rating.replace(',','.'));
+ const ratingIsStars=/^[★⭐☆]{5}$/.test(rating);
+ const ratingDisplay=ratingIsStars?rating:(rating&&Number.isFinite(ratingNumber)&&ratingNumber>=0&&ratingNumber<=5?ratingNumber.toLocaleString('da-DK',{maximumFractionDigits:1})+'/5':rating||'Ikke fundet');
  const employees=clean(f.employeeCount)||'Ikke oplyst',location=clean(f.location)||'Ikke fundet';
- const distance=clean(f.distanceKm),distanceLine=distance?'ca. '+distance+' km i luftlinje fra Frederiksberg':(location!=='Ikke fundet'?'Afstand ikke beregnet':'Afstand kræver dansk adresse');
- const industry=clean(f.industry)||((item.matchedTerms||[]).slice(0,2).join(' · ')||'Ikke fastslået'),founded=clean(f.foundedYear)||'Ikke oplyst',type=clean(f.companyType)||'Ikke oplyst';
- const tone=['mint','orange','purple','blue'][index%4],sources=Array.isArray(f.sources)?f.sources:[],loading=f.lookupStatus==='loading'||f.lookupStatus==='queued',completed=f.lookupStatus==='done';
+ const distance=clean(f.distanceKm),distanceDisplay=distance?distance+' km':clean(f.distanceMessage)||'Afventer afstand';
+ const industry=clean(f.industry)||'Ikke fundet',founded=clean(f.foundedYear)||'Ikke oplyst',type=clean(f.companyType)||'Ikke oplyst';
+ const tone=['mint','orange','purple','blue'][index%4],loading=f.lookupStatus==='loading'||f.lookupStatus==='queued',completed=f.lookupStatus==='done';
+ const employeeIsRange=/\d\s*[-–]\s*\d/.test(employees)||/(?:ca\.?|cirka|estimat|omkring|~)/i.test(employees);
+ const formatCheckDate=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('da-DK',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+ const checkedDate=formatCheckDate(f.employeeRatingCheckedAt);
+ const pageCheckedDate=formatCheckDate(f.jobindexCheckedAt);
+ const attemptedDate=formatCheckDate(f.employeeRatingAttemptedAt);
+ const ratingFetchFailed=['upstream_http_error','upstream_blocked','upstream_timeout','upstream_unavailable','proxy_unavailable','proxy_timeout','invalid_proxy_response'].includes(clean(f.employeeRatingFetchStatus));
+ const ratingReadUnconfirmed=ratingFetchFailed||clean(f.employeeRatingFetchStatus)==='no_public_evaluation_data';
+ const ratingEvidenceBase=clean(f.ratingCount)?clean(f.ratingCount)+' evalueringer':(rating?'Antal evalueringer ikke aflæst':(clean(f.employeeRatingFetchStatus)==='found'?'Evalueringer fundet, men score ikke aflæst':(clean(f.employeeRatingFetchStatus)==='no_public_evaluation_data'?'Score kunne ikke aflæses på Jobindex':(ratingFetchFailed?'Jobindex kunne ikke aflæses automatisk':loading?'Henter evalueringer fra Jobindex…':'Ikke fundet i de tilgængelige kilder'))));
+ const ratingEvidenceText=ratingEvidenceBase
+  +(checkedDate?' · Vurdering senest verificeret '+checkedDate:'')
+  +(pageCheckedDate&&pageCheckedDate!==checkedDate?' · Jobindex kontrolleret '+pageCheckedDate:'')
+  +(rating&&ratingReadUnconfirmed?' · Seneste opslag kunne ikke bekræfte vurderingen'+(attemptedDate?' ('+attemptedDate+')':''):'')
+  +(!rating&&ratingFetchFailed&&attemptedDate?' · Forsøg '+attemptedDate:'');
+ const qualityFields=[
+  {key:'employeeCount',label:'medarbejderantal'},
+  {key:'location',label:'adresse/placering'},
+  {key:'employeeRating',label:'jobtilfredshed'},
+  {key:'industry',label:'branche/fokus'},
+  {key:'foundedYear',label:'etableringsår'},
+  {key:'companyType',label:'selskabstype'}
+ ];
+ const sourcedFields=qualityFields.filter(field=>clean(f[field.key])&&factSources[field.key]&&safeHttpUrl(factSources[field.key].url));
+ const qualityCount=sourcedFields.length;
+ const missingFields=qualityFields.filter(field=>!clean(f[field.key])||!factSources[field.key]||!safeHttpUrl(factSources[field.key].url)).map(field=>field.label);
+ const official=f.danishCompanyConfirmed===true;
+ const statusLabel=loading?(f.lookupStatus==='queued'?'På vej i køen…':'Henter data…'):completed?(sources.length?(official?'CVR/Virk-kilde fundet':'Kilder fundet'):'Ingen kilder fundet'):f.lookupStatus==='error'?'Søgning fejlede':'Afventer opslag';
+ const statusState=loading?f.lookupStatus:completed?(sources.length?(official?'verified':'partial'):'empty'):f.lookupStatus||'waiting';
+ const factSourceLink=field=>{
+  const source=factSources[field],href=safeHttpUrl(source&&source.url);
+  if(!source||!href)return '<span class="job-company-fact-source is-missing">Kilde ikke fundet</span>';
+  const label=companySourceHost(source)||clean(source.domain)||'offentlig kilde';
+  return '<a class="job-company-fact-source" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Kilde: '+escapeHtml(label)+' ↗</a>';
+ };
  const svg={
   people:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.8a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 3.2a4 4 0 0 1 0 7.6M18 14.2a4 4 0 0 1 4 4V20"/></svg>',
   pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
@@ -696,17 +1246,31 @@ function companyInsightBox(item,index){
   building:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h2m4 0h2M8 11h2m4 0h2M9 21v-5h6v5"/></svg>'
  };
  let out='<section class="job-company-insights job-company-insights-'+tone+'" aria-label="Virksomhedsinfo">';
- out+='<div class="job-company-insights-head"><span class="job-company-insights-icon">'+svg.building+'</span><div><strong>'+escapeHtml(company)+'</strong><small>Jobindex og danske virksomhedsdata · afstand fra Frederiksberg</small></div><span class="job-company-auto-status" data-company-state="'+escapeHtml(f.lookupStatus||'waiting')+'">'+(f.lookupStatus==='loading'?'Henter data…':f.lookupStatus==='queued'?'På vej i køen…':completed?'Data kontrolleret':f.lookupStatus==='error'?'Kunne ikke hente data':'Henter automatisk')+'</span></div>';
- out+='<div class="job-company-insight-stats"><div class="job-company-insight-stat"><span class="job-insight-icon">'+svg.people+'</span><div><small>Medarbejdere</small><strong>'+escapeHtml(employees)+'</strong></div></div><div class="job-company-insight-stat"><span class="job-insight-icon">'+svg.pin+'</span><div><small>Placering</small><strong>'+escapeHtml(location)+'</strong><span class="job-insight-sub">'+escapeHtml(distanceLine)+'</span></div></div><div class="job-company-insight-stat"><span class="job-insight-icon">'+svg.smile+'</span><div><small>Jobtilfredshed</small><strong>'+escapeHtml(ratingDisplay)+'</strong><span class="job-insight-sub">'+escapeHtml(clean(f.ratingCount)?clean(f.ratingCount)+' evalueringer / anmeldelser':'Ingen bekræftet medarbejdervurdering')+'</span></div></div></div>';
- out+='<div class="job-company-insights-foot"><span><b>Branche/fokus</b> '+escapeHtml(industry)+'</span><span><b>Etableret</b> '+escapeHtml(founded)+'</span><span><b>Type</b> '+escapeHtml(type)+'</span></div>'; if(clean(f.companyHighlight))out+='<div class="job-company-highlight"><strong>Tal fra virksomhedens egen hjemmeside</strong><span>'+escapeHtml(f.companyHighlight)+'</span></div>';
- if(loading)out+='<div class="job-company-lookup-status" aria-live="polite"><span class="job-company-lookup-spinner"></span>'+(f.lookupStatus==='queued'?'Virksomhedsoplysninger hentes automatisk, så snart det bliver denne virksomheds tur…':'Søger på Krak efter adresse og ansatte, på Jobindex efter virksomhedsprofil og evalueringer samt i danske virksomhedsregistre…')+'</div>';
+ out+='<div class="job-company-insights-head"><span class="job-company-insights-icon">'+svg.building+'</span><div><strong>'+escapeHtml(company)+'</strong><small>Offentlige virksomheds- og arbejdspladskilder · afstand fra din gemte placering</small></div><span class="job-company-auto-status" data-company-state="'+escapeHtml(statusState)+'">'+escapeHtml(statusLabel)+'</span></div>';
+ out+='<div class="job-company-insight-stats">';
+ out+='<div class="job-company-insight-stat"><span class="job-insight-icon">'+svg.people+'</span><div><small>Medarbejdere</small><strong>'+escapeHtml(employees)+'</strong>'+(employeeIsRange?'<span class="job-company-employee-estimate">Interval / estimat</span>':'')+factSourceLink('employeeCount')+'</div></div>';
+ out+='<div class="job-company-insight-stat"><span class="job-insight-icon">'+svg.pin+'</span><div><small>'+(f.locationKind==='job'?'Jobbets arbejdssted':'Virksomhedsadresse / placering')+'</small><strong>'+escapeHtml(location)+'</strong>'+(distance?'<strong class="job-insight-distance">'+escapeHtml(distanceDisplay)+'</strong>':'<span class="job-insight-sub">'+escapeHtml(distanceDisplay)+'</span>')+factSourceLink('location')+(distance?factSourceLink('distanceKm'):'')+'</div></div>';
+ out+='<div class="job-company-insight-stat"><span class="job-insight-icon">'+svg.smile+'</span><div><small>Jobtilfredshed</small><strong'+(ratingIsStars?' class="jobindex-stars"':'')+'>'+escapeHtml(ratingDisplay)+'</strong><span class="job-insight-sub">'+escapeHtml(ratingEvidenceText)+'</span>'+(factSources.employeeRating?factSourceLink('employeeRating'):jobindexRatingLink)+'</div></div>';
+ out+='</div>';
+ out+='<div class="job-company-insights-foot"><span><b>Branche/fokus</b> '+escapeHtml(industry)+factSourceLink('industry')+'</span><span><b>Etableret</b> '+escapeHtml(founded)+factSourceLink('foundedYear')+'</span><span><b>Type</b> '+escapeHtml(type)+factSourceLink('companyType')+'</span></div>';
+ if(completed){
+  const checkedAt=f.lookupAt&&Number.isFinite(Date.parse(f.lookupAt))?new Date(f.lookupAt).toLocaleString('da-DK'):'Dato ikke tilgængelig';
+  out+='<div class="job-company-quality"><strong>Datakvalitet</strong><span>Senest kontrolleret: '+escapeHtml(checkedAt)+'.</span><span>'+qualityCount+' af '+qualityFields.length+' virksomhedsoplysninger har en tilknyttet kilde.</span>';
+  if(official)out+='<span>En officiel CVR/Virk-kilde blev fundet. Kontrollér stadig, at den matcher den konkrete arbejdsgiver.</span>';
+  else if(sources.length)out+='<span>Der er fundet offentlige kilder, men ingen officiel CVR/Virk-kilde blev bekræftet.</span>';
+  else out+='<span>Ingen relevante kilder blev fundet. Virksomhedsoplysningerne er derfor ikke verificeret.</span>';
+  if(missingFields.length)out+='<span class="is-incomplete">Mangler dokumentation for: '+escapeHtml(missingFields.join(', '))+'.</span>';
+  out+='</div>';
+ }
+ if(clean(f.companyHighlight))out+='<div class="job-company-highlight"><strong>Tal fra virksomhedens egen hjemmeside</strong><span>'+escapeHtml(f.companyHighlight)+'</span></div>';
+ if(loading)out+='<div class="job-company-lookup-status" aria-live="polite"><span class="job-company-lookup-spinner"></span>'+(f.lookupStatus==='queued'?'Virksomhedsoplysninger hentes automatisk, så snart det bliver denne virksomheds tur…':'Søger efter virksomhedsdata, CVR/Virk-oplysninger, adresse og medarbejdervurderinger…')+'</div>';
  if(f.lookupStatus==='error')out+='<div class="job-company-lookup-error">Virksomhedsdata kunne ikke hentes denne gang. Jobopslaget vises stadig, og søgningen efter stillinger er ikke påvirket.</div>';
  if(completed){
   out+='<div class="job-company-evidence"><div class="job-company-evidence-heading"><strong>Fundne kilder</strong><span>'+sources.length+' resultater</span></div>';
-  out+=sources.length?'<div class="job-company-evidence-list">'+sources.slice(0,4).map(source=>'<a class="job-company-evidence-item" href="'+escapeHtml(safeHttpUrl(source.url))+'" target="_blank" rel="noopener noreferrer"><span class="job-company-evidence-copy"><strong>'+escapeHtml(source.domain||source.sourceLabel||'Offentlig kilde')+'</strong><small>'+escapeHtml(source.title||'Virksomhedsoplysninger')+'</small><em>'+escapeHtml(String(source.description||'').slice(0,220))+'</em></span><span class="job-company-evidence-arrow">↗</span></a>').join('')+'</div>':'<p class="job-company-evidence-empty">Ingen relevante profiler blev fundet i de offentlige søgeresultater.</p>';
+  out+=sources.length?'<div class="job-company-evidence-list">'+sources.slice(0,6).map(source=>'<a class="job-company-evidence-item" href="'+escapeHtml(safeHttpUrl(source.url))+'" target="_blank" rel="noopener noreferrer"><span class="job-company-evidence-copy"><strong>'+escapeHtml(source.domain||source.sourceLabel||companySourceHost(source)||'Offentlig kilde')+'</strong><small>'+escapeHtml(source.title||'Virksomhedsoplysninger')+'</small><em>'+escapeHtml(String(source.description||source.pageContent||'').slice(0,220))+'</em></span><span class="job-company-evidence-arrow">↗</span></a>').join('')+'</div>':'<p class="job-company-evidence-empty">Ingen relevante profiler blev fundet i de offentlige søgeresultater.</p>';
   out+='</div>';
  }
- out+='<p class="job-company-insight-note">Jobindex- og arbejdspladsevalueringer vises med kilde. Medarbejderantal og adresse kan suppleres fra danske virksomhedsdata. Afstand er omtrentlige kilometer i luftlinje fra Frederiksberg bymidte — ikke fra en præcis hjemmeadresse. Geokodning: OpenStreetMap.</p></section>';
+ out+='</section>';
  return out;
 }
 function jobDisplayTitle(item){
@@ -734,36 +1298,54 @@ function jobDisplayLocation(item,scope){
  return 'Danmark · arbejdssted skal bekræftes';
 }
 
+let visibleJobOpportunityCount=10;
 function renderJobOpportunities(){
- const activeProfile=searchProfile(),all=(state.jobOpportunities||[]);
- const results=all.map(item=>({...item,matchedTerms:matchedJobTerms(item,activeProfile.terms)})).filter(item=>item.matchedTerms.length>0&&isDanishMappedJob(item,activeProfile)&&isLikelySpecificJobPosting(item,{scope:'danish-jobs',id:item.queryId||'web-jobs'}));
- if(el('jobOpportunitiesResults'))el('jobOpportunitiesResults').innerHTML=results.length?results.map((item,index)=>{
-  const stateIndex=all.indexOf(item),url=safeHttpUrl(item.url),matched=item.matchedTerms||[];
+ const activeProfile=searchProfile(),all=(state.jobOpportunities||[]),distanceLimit=selectedJobDistanceLimit();
+ const matchedResults=all.map(item=>({...item,matchedTerms:matchedJobTerms(item,activeProfile.terms),matchedSignals:matchedJobSignals(item,activeProfile.terms)})).filter(item=>item.matchedTerms.length>0&&isDanishMappedJob(item,activeProfile)&&isLikelySpecificJobPosting(item,{scope:'danish-jobs',id:item.queryId||'web-jobs'}));
+ const unknownDistanceCount=matchedResults.filter(item=>opportunityDistanceKm(item)===null).length;
+ const measuredResults=matchedResults.filter(item=>opportunityDistanceKm(item)!==null);
+ const outsideDistanceCount=measuredResults.filter(item=>opportunityDistanceKm(item)>distanceLimit).length;
+ const inRange=measuredResults.filter(item=>opportunityDistanceKm(item)<=distanceLimit).sort((a,b)=>opportunityDistanceKm(a)-opportunityDistanceKm(b)||b.matchedTerms.length-a.matchedTerms.length);
+ const pendingDistance=matchedResults.filter(item=>opportunityDistanceKm(item)===null);
+ const results=[...inRange,...pendingDistance.map(item=>({...item,distancePending:true}))];
+ const visibleResults=results.slice(0,visibleJobOpportunityCount);
+ const emptyResultsHtml=!matchedResults.length
+  ?'<div class="empty job-results-empty"><span class="job-results-empty-icon">⌕</span><strong>Ingen konkrete stillingsopslag blev fundet</strong><p>Prøv flere søgeord eller en bredere geografi.</p></div>'
+  :'<div class="empty job-results-empty"><span class="job-results-empty-icon">⌕</span><strong>Ingen opslag med kendt afstand inden for '+distanceLimit+' km</strong><p>'+outsideDistanceCount+' opslag med kendt afstand ligger uden for radius.'+(unknownDistanceCount?' '+unknownDistanceCount+' konkrete opslag afventer stadig afstandsberegning.':'')+' Øg afstanden med slideren for at udvide området.</p></div>';
+ if(el('jobOpportunitiesResults'))el('jobOpportunitiesResults').innerHTML=visibleResults.length?visibleResults.map((item,index)=>{
+  const stateIndex=all.findIndex(row=>canonicalSearchUrl(row.url)===canonicalSearchUrl(item.url)),url=safeHttpUrl(item.url),matched=item.matchedSignals||[];
   const tracked=url&&state.followUps.some(f=>f.url&&canonicalSearchUrl(f.url)===canonicalSearchUrl(url));
-  const source=item.queryLabel||item.sourceLabel||item.domain||'Jobportal',scope=getDanishJobScope(item,activeProfile);
+  const source=item.queryLabel||item.sourceLabel||item.domain||'Jobportal',rawScope=getDanishJobScope(item,activeProfile),scope=item.matchStatus==='candidate'?{...rawScope,kind:'query-location',label:rawScope.kind==='remote-check'?'Remote · tjek adgang fra DK':'Geografi skal bekræftes'}:rawScope;
   const title=jobDisplayTitle(item),company=jobDisplayCompany(item),location=jobDisplayLocation(item,scope);
   const date=String(item.postedAt||item.datePosted||'').trim(),type=String(item.employmentType||'').trim(),workMode=String(item.workMode||'').trim(),salary=String(item.salary||'').trim();
   let html='<article class="discovery-card job-result-card">';
-  html+='<div class="job-result-topline"><span class="discovery-source">'+escapeHtml(item.domain||source)+'</span><span class="chip job-location-match job-location-match-'+escapeHtml(scope.kind)+'">'+escapeHtml(scope.label)+'</span></div>';
+  html+='<div class="job-result-topline"><span class="discovery-source">'+escapeHtml(item.domain||source)+'</span><span class="chip job-location-match job-location-match-'+escapeHtml(scope.kind)+'">'+escapeHtml(scope.label)+'</span>'+(item.matchStatus==='candidate'?'<span class="chip">Muligt opslag · kontrollér geografi</span>':'')+'</div>';
   html+='<h3 class="job-result-title">'+escapeHtml(title)+'</h3>';
+  if(item.distancePending)html+='<p class="notice warnbox">Afstand afventer beregning — opslaget er ikke udelukket på grund af afstand.</p>';
   html+='<div class="job-result-employer"><span class="job-result-company-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h2m4 0h2M8 11h2m4 0h2M9 21v-5h6v5"/></svg></span><div><strong>'+escapeHtml(company)+'</strong><span>'+escapeHtml(location)+'</span></div></div>';
   const meta=[];if(date)meta.push('<span><b>Opslået</b> '+escapeHtml(date)+'</span>');if(type)meta.push('<span><b>Ansættelse</b> '+escapeHtml(type)+'</span>');if(workMode)meta.push('<span><b>Arbejdsform</b> '+escapeHtml(workMode)+'</span>');if(salary)meta.push('<span><b>Løn</b> '+escapeHtml(salary)+'</span>');
   if(item.verifiedSnapshot)meta.push('<span><b>Kilde kontrolleret</b> '+escapeHtml(item.sourceCheckedAt||'26.10.2026')+'</span>');
   if(meta.length)html+='<div class="job-result-meta">'+meta.join('')+'</div>';
-  html+='<section class="job-result-match"><h4>Hvorfor matcher jobbet?</h4>';
+  html+='<section class="job-result-match"><h4>Søgeord fundet i titel eller uddrag</h4>';
   html+=item.description?'<p>'+escapeHtml(item.description)+'</p>':'<p>Åbn originalopslaget for at kontrollere ansvarsområder, kvalifikationer og ansøgningsfrist.</p>';
   html+='<div class="discovery-matched">'+(matched.length?matched.map(term=>'<span class="chip job-keyword-chip">'+escapeHtml(term)+'</span>').join(''):'<span class="chip">Søgt med dine valgte søgeord</span>')+'</div></section>';
   html+=companyInsightBox(item,stateIndex);
-  html+='<div class="job-result-caution">Kontrollér, at opslaget stadig er aktivt, og at arbejdsstedet eller remote-vilkårene passer.</div><div class="discovery-actions">';
+  html+='<div class="job-result-caution">'+(item.matchStatus==='candidate'?'Dette er et konkret opslag fra en job-URL, men indekset kunne ikke bekræfte arbejdslandet. Kontrollér geografi og originalopslaget.':'Kontrollér, at opslaget stadig er aktivt, og at arbejdsstedet eller remote-vilkårene passer.')+'</div><div class="discovery-actions">';
   if(url)html+='<a href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">Åbn originalopslag ↗</a>';
   html+='<button class="secondary" data-discovery-action="follow" data-collection="jobs" data-index="'+stateIndex+'">'+(tracked?'Opfølgning oprettet':'Følg op')+'</button><button data-discovery-action="analyze" data-index="'+stateIndex+'">Vurdér mod mit CV</button></div></article>';
   return html;
- }).join(''):'<div class="empty job-results-empty"><span class="job-results-empty-icon">⌕</span><strong>Ingen konkrete stillingsopslag blev fundet</strong><p>Resultater som jobkataloger, firmaregistre, telefonbøger og sider med “Side 3” vises ikke som jobs. Prøv flere søgeord eller en bredere geografi.</p></div>';
+ }).join(''):emptyResultsHtml;
  if(el('jobOpportunityCount'))el('jobOpportunityCount').textContent=results.length;
+ const moreCount=Math.max(0,results.length-visibleJobOpportunityCount);
+ let moreButton=el('jobOpportunitiesLoadMore');
+ if(!moreButton&&el('jobOpportunitiesResults')){moreButton=document.createElement('button');moreButton.id='jobOpportunitiesLoadMore';moreButton.className='secondary';moreButton.type='button';el('jobOpportunitiesResults').insertAdjacentElement('afterend',moreButton);moreButton.addEventListener('click',()=>{visibleJobOpportunityCount+=10;renderJobOpportunities()})}
+ if(moreButton){moreButton.hidden=moreCount===0;moreButton.textContent='Indlæs flere ('+moreCount+' jobopslag)';}
  if(el('jobKeywordCount'))el('jobKeywordCount').textContent=searchProfile().terms.length;
  if(el('jobTrackedCount'))el('jobTrackedCount').textContent=(state.followUps||[]).filter(item=>item.type==='job').length;
  if(el('jobLastSearchLabel'))el('jobLastSearchLabel').textContent=state.jobLastSearch?new Date(state.jobLastSearch).toLocaleDateString('da-DK'):'Ikke søgt';
- if(el('jobOpportunitiesMeta'))el('jobOpportunitiesMeta').textContent=results.length+' forslag';
+ if(el('jobOpportunitiesMeta'))el('jobOpportunitiesMeta').textContent=inRange.length+' med kendt afstand inden for '+distanceLimit+' km'+(unknownDistanceCount?' · '+unknownDistanceCount+' afventer afstand':'');
+ const distanceFilterStatus=el('jobDistanceFilterStatus');
+ if(distanceFilterStatus){distanceFilterStatus.textContent='Viser '+inRange.length+' opslag med kendt afstand inden for '+distanceLimit+' km, sorteret nærmest din adresse først.'+(unknownDistanceCount?' '+unknownDistanceCount+' konkrete opslag vises derefter, mens afstand beregnes. De regnes ikke som match på sliderens radius.':'')+(outsideDistanceCount?' '+outsideDistanceCount+' kendte afstande ligger uden for radius.':'');}
 }
 let jobSearchProgressOriginalOverflow='';
 let jobSearchProgressQueries=[];
@@ -887,15 +1469,88 @@ const VERIFIED_DANISH_JOB_ROWS=[
  ['thehub-artdirector','Art Director: Content and Campaigns','Framna','https://thehub.io/jobs/6ad8008e27cdd81217307814','thehub.io','København','Kreativ retning, kampagnekoncepter, website, social, nyhedsbreve, paid media og produktion af visuelt indhold.','marketing art director content campaigns brand creative','Opslået for 5 dage siden','The Hub','Fuldtid'],
  ['thehub-copywriter','Copywriter and Content Lead','Framna','https://thehub.io/jobs/6ad8008e27cdd81217307810','thehub.io','København','Redaktionel strategi og praktisk tekstproduktion til sociale medier, thought leadership, website, nyhedsbreve og kampagner.','marketing copywriter content lead campaigns communications','Opslået for 4 dage siden','The Hub','Fuldtid'],
  ['thehub-flatpay','Group Portfolio Marketing Director','Flatpay','https://thehub.io/jobs/6ad8012b27cdd81217310344','thehub.io','Herlev','Byg en ny portfolio marketingfunktion med fokus på produktadoption, cross-sell, churn prevention, go-to-market og marketing automation.','marketing director portfolio marketing automation content lifecycle strategy','Opslået for 5 dage siden','The Hub','Fuldtid'],
- ['thehub-storyteller','Storyteller (Danish and English)','Photoncycle','https://thehub.io/jobs/6ad6afecdc9dad558098a37d','thehub.io','København','Ejerskab for contentstrategi, brand storytelling, sociale medier, nyhedsbreve, kundekommunikation og community management.','marketing storyteller content strategy brand social media communications','Opslået for 5 dage siden','The Hub','Fuldtid']
+ ['thehub-storyteller','Storyteller (Danish and English)','Photoncycle','https://thehub.io/jobs/6ad6afecdc9dad558098a37d','thehub.io','København','Ejerskab for contentstrategi, brand storytelling, sociale medier, nyhedsbreve, kundekommunikation og community management.','marketing storyteller content strategy brand social media communications','Opslået for 5 dage siden','The Hub','Fuldtid'],
+ ['3f-marketing-automation-2026-11','Marketing automation specialist','3F','https://www.3f.dk/om-3f/job-i-3f/jobopslag/marketing-automation-specialist-til-3f','3f.dk','Københavns Kommune','Udvikle automatiserede medlems- og kunderejser, onboarding, aktivering, loyalitet, segmentering og datadrevne kampagner. Ansøgningsfrist 10. november 2026.','marketing automation CRM customer journeys loyalty segmentation analytics','Ansøgningsfrist 10. november 2026','3F · officiel karriereside','Fuldtid']
 ];
 const VERIFIED_DANISH_JOB_SNAPSHOT=VERIFIED_DANISH_JOB_ROWS.map(([slug,title,companyName,url,domain,location,description,searchTags,postedAt,sourceLabel,employmentType])=>({
- id:'snapshot-'+slug,title,jobTitle:title,companyName,url,domain,location,jobLocation:location,country:'Denmark',description,searchTags,postedAt,sourceLabel,queryLabel:sourceLabel+' · kontrolleret 26.10.2026',queryId:'snapshot-'+sourceLabel.toLowerCase().replace(/[^a-z0-9]+/g,'-'),sourceCheckedAt:'26.10.2026',verifiedSnapshot:true,employmentType,matchScope:'denmark',matchScopeLabel:'Arbejdssted i Danmark',createdAt:'2026-10-26T12:00:00+01:00',saved:false,companyFacts:{},snapshotExpiresAt:'2026-11-02T00:00:00+01:00'
+ id:'snapshot-'+slug,title,jobTitle:title,companyName,url,domain,location,jobLocation:location,country:'Denmark',description,searchTags,postedAt,sourceLabel,queryLabel:sourceLabel+' · kontrolleret 26.10.2026',queryId:'snapshot-'+sourceLabel.toLowerCase().replace(/[^a-z0-9]+/g,'-'),sourceCheckedAt:slug==='3f-marketing-automation-2026-11'?'09.11.2026':'26.10.2026',verifiedSnapshot:true,employmentType,matchScope:'denmark',matchScopeLabel:'Arbejdssted i Danmark',createdAt:slug==='3f-marketing-automation-2026-11'?'2026-11-09T12:00:00+01:00':'2026-10-26T12:00:00+01:00',saved:false,companyFacts:slug==='3f-marketing-automation-2026-11'?{location:'Kampmannsgade 4, 1604 København V',locationKind:'company',factSources:{location:{url:'https://www.3f.dk/om-3f/job-i-3f/jobopslag/marketing-automation-specialist-til-3f',title:'3F officiel side · kontaktadresse',domain:'3f.dk'}}}:{},snapshotExpiresAt:slug==='3f-marketing-automation-2026-11'?'2026-11-11T00:00:00+01:00':'2026-11-02T00:00:00+01:00'
 }));
 function recentVerifiedJobSnapshot(profile){
  return VERIFIED_DANISH_JOB_SNAPSHOT.filter(item=>Date.parse(item.snapshotExpiresAt)>Date.now())
   .map(item=>({...item,matchedTerms:matchedJobTerms(item,profile.terms)}))
   .filter(item=>item.matchedTerms.length>0&&isDanishMappedJob(item,profile)&&isLikelySpecificJobPosting(item,{scope:'danish-jobs',id:item.queryId}));
+}
+function companyFactsCacheKey(name){
+ const normalized=normalizeInsightText(name)
+  .replace(/\b(?:aps|a s|as|i s|is|p s|ps|ivs|ab|gmbh|ltd|limited|inc|llc|plc|holding|holdings)\b/g,' ')
+  .replace(/\s+/g,' ').trim();
+ return normalized.slice(0,200);
+}
+function cacheSafeCompanyFacts(raw){
+ const facts={...(raw||{})};
+ delete facts.distanceKm;delete facts.distanceMethod;delete facts.distanceOriginLabel;
+ delete facts.distanceTargetLabel;delete facts.distanceMessage;delete facts.distanceDestinationDisplay;
+ delete facts.factSources;
+ facts.factSources={...(raw&&raw.factSources||{})};
+ delete facts.factSources.distanceKm;
+ if(facts.locationKind==='job'){
+  delete facts.location;
+  delete facts.factSources.location;
+  facts.locationKind='';
+ }
+ facts.sources=Array.isArray(facts.sources)?facts.sources.map(compactCompanySource).filter(Boolean).slice(0,20):[];
+ return facts;
+}
+function mergeReusableCompanyFacts(baseRaw,nextRaw){
+ const base=cacheSafeCompanyFacts(baseRaw),next=cacheSafeCompanyFacts(nextRaw);
+ const merged={...base,...next};
+ const evidenceFields=['employeeCount','location','employeeRating','ratingCount','industry','foundedYear','companyType','companyHighlight'];
+ for(const field of evidenceFields){
+  if(!String(next[field]||'').trim()&&String(base[field]||'').trim())merged[field]=base[field];
+ }
+ merged.factSources={...(base.factSources||{}),...(next.factSources||{})};
+ // Empty or failed later lookups must not erase a previously verified rating or its source link.
+ for(const field of ['employeeRating','ratingCount','employeeCount','location','industry','foundedYear','companyType']){
+  if(String(merged[field]||'').trim()&&!merged.factSources[field]&&base.factSources&&base.factSources[field]){
+   merged.factSources[field]=base.factSources[field];
+  }
+ }
+ const sourceMap=new Map();
+ [...(base.sources||[]),...(next.sources||[])].forEach(source=>{
+  const url=safeHttpUrl(source&&source.url);
+  if(url)sourceMap.set(canonicalSearchUrl(url),{...source,url});
+ });
+ merged.sources=[...sourceMap.values()].slice(-20);
+ const hasVerifiedRating=!!(String(merged.employeeRating||'').trim()&&merged.factSources.employeeRating&&safeHttpUrl(merged.factSources.employeeRating.url));
+ if(hasVerifiedRating){
+  // Keep a last-known-good rating, but never conceal the status of the latest live lookup.
+  merged.lookupStatus='done';
+  if(!String(merged.employeeRatingFetchStatus||'').trim())merged.employeeRatingFetchStatus=base.employeeRatingFetchStatus||'found';
+  merged.employeeRatingLookupVersion=JOBINDEX_LOOKUP_VERSION;
+ }
+ return merged;
+}
+function rememberCompanyFacts(item){
+ if(!item||!item.companyFacts)return;
+ const key=companyFactsCacheKey(companyNameFromOpportunity(item));
+ if(!key||key==='virksomheden'||key==='arbejdsgiver ikke oplyst')return;
+ state.companyFactsCache=state.companyFactsCache&&typeof state.companyFactsCache==='object'?state.companyFactsCache:{};
+ const previous=state.companyFactsCache[key]||{};
+ const merged=mergeReusableCompanyFacts(previous,item.companyFacts);
+ if(String(merged.employeeRating||'').trim()||String(merged.ratingCount||'').trim()||Object.keys(merged.factSources||{}).length){
+  state.companyFactsCache[key]=merged;
+ }
+}
+function restoreCompanyFactsForJob(item){
+ if(!item)return;
+ const key=companyFactsCacheKey(companyNameFromOpportunity(item));
+ if(!key)return;
+ const cached=state.companyFactsCache&&state.companyFactsCache[key];
+ if(!cached)return;
+ item.companyFacts=mergeReusableCompanyFacts(cached,item.companyFacts||{});
+}
+function rememberCurrentCompanyFacts(){
+ (state.jobOpportunities||[]).forEach(rememberCompanyFacts);
 }
 async function searchJobOpportunities(ignoreCvWarning=false){
  syncJobSearchPreferences();const profile=searchProfile();
@@ -938,17 +1593,27 @@ async function searchJobOpportunities(ignoreCvWarning=false){
    }
   }
   state.jobSearchSourceMeta={liveCount:liveQualified.length,snapshotCount:snapshotAdded,snapshotCheckedAt:'26.10.2026'};
-  state.jobOpportunities=[...finalJobs.values()].sort((a,b)=>b.matchedTerms.length-a.matchedTerms.length).slice(0,50);
+  rememberCurrentCompanyFacts();
+  const nextJobOpportunities=[...finalJobs.values()].sort((a,b)=>b.matchedTerms.length-a.matchedTerms.length);
+  nextJobOpportunities.forEach(restoreCompanyFactsForJob);
+  state.jobOpportunities=nextJobOpportunities;visibleJobOpportunityCount=10;
   state.jobLastSearch=new Date().toISOString();persist();renderJobOpportunities();
-  // Enrich job cards in the background. The cards already render; company facts fill in automatically as sources return.
+  // Calculate distance for every job first, including postings whose employer name is missing.
+  autoCalculateJobDistances(state.jobOpportunities.slice());
   autoLookupJobCompanyFacts(state.jobOpportunities.slice());
   if(el('jobSearchStatus')){
    const remoteCheck=state.jobOpportunities.filter(item=>item.matchScope==='remote-check'||item.matchScope==='query-location').length;
    const rawTotal=settled.reduce((total,result)=>total+(result.status==='fulfilled'&&result.value.diagnostics?Number(result.value.diagnostics.raw||0):0),0);
-   const portalSummary=settled.map((result,index)=>({label:queries[index].label,raw:result.status==='fulfilled'&&result.value.diagnostics?Number(result.value.diagnostics.raw||0):0,shown:result.status==='fulfilled'?result.value.results.length:0})).filter(x=>x.raw||x.shown).slice(0,5).map(x=>x.label+': '+x.raw+' rå / '+x.shown+' vist').join(' · ');
+   const portalSummary=settled.map((result,index)=>{
+    if(result.status!=='fulfilled')return null;
+    const diagnostics=result.value.diagnostics||{};
+    const pages=(diagnostics.attempts||[]).reduce((total,attempt)=>total+Number(attempt.pages||0),0);
+    return {label:queries[index].label,shown:(result.value.results||[]).length,pages};
+   }).filter(source=>source&&source.shown).map(source=>source.label+': '+source.shown+' opslag / '+source.pages+' resultatsider').join(' · ');
    const snapshotShown=state.jobOpportunities.filter(item=>item.verifiedSnapshot).length;
+   const candidateCount=state.jobOpportunities.filter(item=>item.matchStatus==='candidate').length;
    let message=state.jobOpportunities.length
-    ?'Søgningen er færdig: '+state.jobOpportunities.length+' konkrete stillingsopslag vist fra '+succeeded+' live-kildeområder.'+(snapshotShown?' Listen er suppleret med '+snapshotShown+' konkrete annoncer, kildekontrolleret 26.10.2026. Kontrollér altid originalopslaget. ':' ')+remoteCheck+' opslag har geografiske forbehold.'
+    ?'Søgningen er færdig: '+state.jobOpportunities.length+' konkrete job-URL’er fra '+succeeded+' søgeområder.'+(portalSummary?' Fund fordelt på kilder: '+portalSummary+'.':' Ingen portal returnerede et konkret opslag.')+(candidateCount?' '+candidateCount+' har ukendt geografi og er markeret til kontrol.':'')+(snapshotShown?' Listen er suppleret med '+snapshotShown+' konkrete annoncer, kildekontrolleret 09.11.2026. Kontrollér altid originalopslaget. ':' ')+remoteCheck+' opslag har geografiske forbehold.'
     :'Søgeindekset returnerede '+rawTotal+' rå resultater, men ingen kunne bekræftes som konkrete stillingsopslag, der matcher søgeordene. '+(portalSummary?'Kilder: '+portalSummary+'. ':'')+'Udvid søgeordene eller geografien.';
    el('jobSearchStatus').className='notice '+(state.jobOpportunities.length?'goodbox':'warnbox');
    el('jobSearchStatus').textContent=message+(errors.length?' Kildeproblemer: '+errors.join(' | '):'');
@@ -1037,12 +1702,78 @@ function copyNetworkOutreach(collection,index){
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(message).then(onDone).catch(()=>window.prompt('Kopiér og tilpas teksten manuelt:',message));
  else window.prompt('Kopiér og tilpas teksten manuelt:',message);
 }
-function loadJobOpportunityInAnalyzer(index){
+function fullJobContextText(context){
+ if(typeof context==='string')return context.trim().slice(0,150000);
+ if(!context||typeof context!=='object')return '';
+ const candidates=[context.content,context.text,context.description,context.summary,context.pageContent,context.fullText,context.full_text,context.bodyText,context.markdown,context.extractedText].filter(value=>typeof value==='string');
+ for(const nested of [context.data,context.result,context.document])if(nested&&typeof nested==='object')candidates.push(fullJobContextText(nested));
+ const rawHtml=[context.html,context.rawHtml,context.sourceHtml,context.pageHtml].find(value=>typeof value==='string'&&value.length>0);
+ if(rawHtml){
+  try{
+   const doc=new DOMParser().parseFromString(rawHtml,'text/html');
+   doc.querySelectorAll('script,style,nav,footer,header,aside,form,noscript').forEach(node=>node.remove());
+   candidates.push(doc.body?doc.body.innerText||doc.body.textContent||'':'');
+  }catch(error){}
+ }
+ return candidates.map(value=>String(value).replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim()).sort((x,y)=>y.length-x.length)[0]?.slice(0,150000)||'';
+}
+function cleanFullJobPostingText(text,item){
+ let value=String(text||'').trim();
+ const titles=[item&&item.jobTitle,item&&item.title].map(text=>String(text||'').trim()).filter(text=>text.length>8);
+ const lines=value.split(/\r?\n/),headingIndex=lines.findIndex(line=>/^#{1,3}\s+/.test(line)&&titles.some(title=>normalizeSearchText(line).includes(normalizeSearchText(title))));
+ if(headingIndex>=0)value=lines.slice(headingIndex).join('\n');
+ const footer=value.search(/\n(?:#{1,3}\s*)?(?:Masser af fordele med 3F|Kontakt\s*\n\s*Ring til os|Cookieindstillinger|Privacy policy)\b/i);
+ if(footer>500)value=value.slice(0,footer);
+ return value.trim().slice(0,90000);
+}
+function hasFullRelevantJobText(text,item,snippet){
+ const body=normalizeSearchText(text),short=normalizeSearchText(snippet);
+ if(body.length<Math.max(350,short.length+120))return false;
+ const bodyWords=new Set(body.split(/\s+/).filter(word=>word.length>=3));
+ const titleTokens=normalizeSearchText(jobDisplayTitle(item)).split(/\s+/).filter(word=>word.length>=3);
+ const titleHits=titleTokens.filter(word=>bodyWords.has(word)).length;
+ const snippetTokens=[...new Set(short.split(/\s+/).filter(word=>word.length>=4))];
+ const snippetHits=snippetTokens.filter(word=>bodyWords.has(word)).length;
+ return titleHits>=Math.min(2,titleTokens.length||2)||snippetHits>=2;
+}
+async function loadJobOpportunityInAnalyzer(index){
  const item=state.jobOpportunities[index];if(!item)return;
- state.jobtitle=String(item.title||'').slice(0,500);state.company=String(item.company||'').slice(0,500);
- state.jobtext=String(item.description||'').slice(0,50000)||'Indsæt hele jobteksten fra originalopslaget. Webindekset gav ikke et tilstrækkeligt uddrag.';
- persist();if(el('jobtitle'))el('jobtitle').value=state.jobtitle;if(el('company'))el('company').value=state.company;if(el('jobtext'))el('jobtext').value=state.jobtext;if(el('sourceurl'))el('sourceurl').value=item.url||'';
- go('job');notify('jobmsg','Titel og tilgængeligt uddrag er indsat. Åbn originalopslaget, indsæt hele teksten og kontrollér deadline, før du analyserer.','goodbox');
+ const url=safeHttpUrl(item.url),snippet=String(item.description||'').trim();
+ state.jobtitle=String(jobDisplayTitle(item)||item.jobTitle||item.title||'').slice(0,500);
+ state.company=String(jobDisplayCompany(item)||item.companyName||item.company||item.employer||'').slice(0,500);
+ state.jobtext='';
+ state.activeJob=null;state.proposalTexts=[];state.proposalTitles=[];state.proposalFocuses=[];state.selectedProposal=-1;state.proposalNotice='';state.application='';
+ persist();
+ if(el('jobtitle'))el('jobtitle').value=state.jobtitle;
+ if(el('company'))el('company').value=state.company;
+ if(el('jobtext'))el('jobtext').value='';
+ if(el('apptext'))el('apptext').value='';
+ if(el('sourceurl'))el('sourceurl').value=url||'';
+ go('job');renderJobResult();renderProposals();
+ if(!url){notify('jobmsg','Originalopslagets URL mangler. Åbn originalopslaget, kopiér hele teksten ind her, og vælg derefter “Analyser job”.','warnbox');return}
+ notify('jobmsg','Henter hele teksten fra originalopslagets URL…','');
+ let fullText='';
+ const contextEndpoint=COMPANY_CONTEXT_API+'?'+new URLSearchParams({url}).toString();
+ try{
+  const context=await fetchJsonTimeout(contextEndpoint,12000);
+  const candidate=cleanFullJobPostingText(fullJobContextText(context),item);
+  if(candidate&&hasFullRelevantJobText(candidate,item,snippet))fullText=candidate;
+ }catch(error){}
+ if(!fullText){
+  try{
+   const reader=await fetchJsonTimeout('/api/job-context?'+new URLSearchParams({url}).toString(),32000);
+   const candidate=cleanFullJobPostingText(fullJobContextText(reader),item);
+   if(candidate&&hasFullRelevantJobText(candidate,item,snippet))fullText=candidate;
+  }catch(error){}
+ }
+ if(!fullText){
+  state.jobtext='';persist();if(el('jobtext'))el('jobtext').value='';
+  notify('jobmsg','Hele opslaget kunne ikke hentes fra URL’en. Jeg har derfor ikke analyseret det korte søgeresultat. Åbn originalopslaget, kopiér hele teksten ind her, og vælg derefter “Analyser job”.','warnbox');
+  return;
+ }
+ state.jobtext=fullText;persist();if(el('jobtext'))el('jobtext').value=fullText;
+ notify('jobmsg','Hele opslaget blev hentet fra URL’en. CV-vurderingen beregnes nu ud fra den fulde tekst.','goodbox');
+ await analyzeJob();
 }
 function followUpTypeName(type){return ({contact:'Person',company:'Virksomhed',post:'Opslag',group:'Faggruppe',job:'Job',other:'Andet'})[type]||'Andet'}
 function followUpStatusName(status){return ({to_review:'Skal undersøges',ready:'Klar til næste skridt',contacted:'Kontaktet',replied:'Svar modtaget',applied:'Ansøgt',closed:'Lukket'})[status]||'Skal undersøges'}
@@ -1136,6 +1867,8 @@ window.renderCompanyCriteriaResults=renderCompanyCriteriaResults;
 window.lookupCompanyInsights=lookupCompanyInsights;
 window.renderFollowUps=renderFollowUps;
 window.syncOpportunityInputs=syncOpportunityInputs;
+window.updateJobDistanceFilter=updateJobDistanceFilter;
+window.saveDistanceOrigin=saveDistanceOrigin;
 window.fillSearchPreferences=initializeDiscovery;
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initializeDiscovery,{once:true});else initializeDiscovery();
 })();

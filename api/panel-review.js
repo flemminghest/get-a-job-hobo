@@ -358,13 +358,13 @@ module.exports = async function handler(req, res) {
   const expectedCode = process.env.APP_ACCESS_CODE;
   const apiKey = process.env.OPENAI_API_KEY;
   if (!expectedCode || !apiKey) {
-    return send(res, 503, { error: "AI-endpointet mangler konfiguration. Indstil OPENAI_API_KEY og APP_ACCESS_CODE i hostingens miljøvariabler." });
+    return send(res, 503, { error: "AI-endpointet mangler konfiguration. Indstil OPENAI_API_KEY og APP_ACCESS_CODE i dette Vercel-miljø og opret en ny deployment.", errorType:"configuration" });
   }
 
   const auth = String(req.headers.authorization || "");
   const suppliedCode = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!safeEqual(suppliedCode, expectedCode)) return send(res, 401, { error: "Adgangskoden er forkert eller mangler." });
-  if (!checkRateLimit(req)) return send(res, 429, { error: "For mange forespørgsler på kort tid. Vent et minut, og prøv igen." });
+  if (!safeEqual(suppliedCode, expectedCode)) return send(res, 401, { error: "Adgangskoden er forkert eller mangler.", errorType:"authentication" });
+  if (!checkRateLimit(req)) return send(res, 429, { error: "For mange forespørgsler på kort tid. Vent et minut, og prøv igen.", errorType:"rate_limit" });
 
   const body = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch { return null; } })() : req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 400, { error: "Forespørgslen skal være JSON." });

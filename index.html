@@ -3088,7 +3088,7 @@ function exportJob(){
 function renderProposals(){
  const trigger=el('makeJobProposals');if(trigger){trigger.disabled=!state.activeJob||!!state.generatingProposals;trigger.textContent=state.generatingProposals?'Skriver forslag…':'Lav 3 ansøgningsforslag'}
  const p=state.proposalTexts||[];
- const defaultTitles=['Fagligt velfunderet','Personlig faglighed','Fremadrettet bidrag'];
+ const defaultTitles=['Fagligt velfunderet','Personlig faglighed','Konkret bidrag i stillingen'];
  if(state.generatingProposals){
   el('proposalState').textContent=state.proposalNotice||'AI-genereringen er i gang…';
   el('proposalState').className='notice';

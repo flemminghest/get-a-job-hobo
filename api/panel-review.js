@@ -170,7 +170,7 @@ function findReaderClarityIssues(text, job) {
       issues.push("Fjern eller omskriv '" + match[0] + "': Stillingsopslaget efterspørger ikke dette interne fagudtryk. Beskriv den konkrete, relevante handling i almindeligt dansk, hvis CV'et giver belæg; ellers udelad det. Introducér ikke permissions eller samtykke som et selvstændigt tema.");
     }
   }
-  if (/\\bkampagneengagement\\b/iu.test(source) && /\\blængerevarende relationer\\b/iu.test(source)) {
+  if (source.toLocaleLowerCase("da-DK").includes("kampagneengagement") && source.toLocaleLowerCase("da-DK").includes("længerevarende relationer")) {
     issues.push("Omskriv den abstrakte formulering om 'kampagneengagement' og 'længerevarende relationer'. Beskriv konkret, hvad kandidaten gør, hvem det gavner, og hvorfor det er relevant for stillingen.");
   }
   const collaborationPattern = /\b(?:sammen med|i samarbejde med|samarbejd(?:e|er|ede|et) med|arbejd(?:e|er|ede|et) sammen med|dialog med|sparring med|koordinering med)\s+(?:(?:andre|forskellige|flere|mange|øvrige|relevante|tværgående|fagligt forskellige)\s+)?fagligheder(?:ne)?\b/giu;

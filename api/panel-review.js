@@ -88,7 +88,8 @@ const applicationReaderClarityInstructions = [
   "MODTAGERENS SPROG FØR INTERNT FAGSPROG: Skriv til den person, der læser stillingsopslaget, ikke til en specialist i kandidatens tidligere interne systemer. Brug ikke tekniske begreber fra CV'et, blot fordi de står dér. En fagterm må som udgangspunkt kun stå i ansøgningen, hvis stillingsopslaget selv bruger den. Hvis erfaringen er relevant, men opslaget ikke bruger fagudtrykket, skal du beskrive den konkrete handling i almindeligt dansk i stedet for at bevare fagudtrykket. Det gælder fx permissions/permission management, samtykke, segmentering, marketing automation, CRM, triggers, flows, churn, retention og 1./3. partsdata. Introducér ikke permissions eller samtykke som et tema, når opslaget ikke efterspørger det. Beskriv, hvad kandidaten gør, hvem det gavner, og hvorfor det er relevant. Gør ikke sproget mindre teknisk ved blot at erstatte fagord med abstrakte konsulentformuleringer.",
   "RELEVANS FØR CV-DÆKNING: Et forhold bliver ikke relevant, blot fordi det står i CV'et. Medtag kun erfaringer og detaljer, der hjælper modtageren med at forstå kandidatens egnethed til de opgaver og krav, som faktisk fremgår af stillingsopslaget. Nævn ikke en teknisk detalje, et værktøj eller en delopgave som formularopsætning, formularer eller feltdesign, hvis opslaget ikke efterspørger det, og detaljen ikke er nødvendig for at forklare en central, dokumenteret kompetence. Udelad hellere detaljen end at forklare, hvorfor den måske kunne være relevant. Donationer betyder ikke automatisk, at erfaring med formularer er relevant.",
   "UNDGÅ AT ARGUMENTERE IMOD KANDIDATEN: Fremhæv ikke uopfordret, at et arbejdsområde er nyt for kandidaten, at kandidaten mangler direkte brancheerfaring, eller at kandidatens baggrund er fra et andet område. Formuleringer som 'fundraising vil være et nyt område for mig' eller 'min baggrund er kommerciel marketing, så ...' svækker kandidatens position og tilfører sjældent modtageren relevant information. Skjul ikke faktiske kompetencegab, og påstå aldrig erfaring, der ikke findes. Hvis et centralt krav kræver en afklaring, så vær præcis og kort, og forbind den med dokumenterede, overførbare erfaringer uden at konkludere, at kandidaten er mindre egnet. Ellers skal teksten fokusere på det, kandidaten kan bidrage med.",
-  "KONKRET FREM FOR ABSTRAKT: Undgå substantiver og abstrakte resultatpåstande som 'kampagneengagement' og formuleringer om at 'udvikle engagement til længerevarende relationer', når de ikke forklarer en konkret handling. Skriv med tydelige udsagnsord, mennesker og formål. Hvis det ikke kan forklares konkret uden at gætte på kandidatens ansvar eller virksomhedens behov, så fjern pointen."
+  "KONKRET FREM FOR ABSTRAKT: Undgå substantiver og abstrakte resultatpåstande som 'kampagneengagement' og formuleringer om at 'udvikle engagement til længerevarende relationer', når de ikke forklarer en konkret handling. Skriv med tydelige udsagnsord, mennesker og formål. Hvis det ikke kan forklares konkret uden at gætte på kandidatens ansvar eller virksomhedens behov, så fjern pointen.",
+  "GENTAGELSER PÅ BETYDNINGSNIVEAU: Sammenlign, hvad hver sætning faktisk fortæller, ikke kun hvilke ord den bruger. Hvis to sætninger gentager samme argument med synonymer, så saml dem, giv dem tydeligt forskellige funktioner eller fjern den svageste. Omskriv ikke blot en gentagelse med nye ord. Hver pointe skal tilføre noget selvstændigt om dokumenteret erfaring, arbejdsform, motivation eller konkret relevans.",
 ].join("\n");
 
 const applicationStyleInstructions = [
@@ -133,6 +134,28 @@ const applicationChiefEditorInstructions = [
   "Bevar godkendt åbning, afslutning, hilsen, signatur og brugerens længde og øvrige valg. Kontrollér hver sætning som en erfaren dansk chefredaktør: umiddelbar forståelighed, naturlige ordkombinationer, hvem der handler og hvad læseren faktisk lærer. Kontrollér specifikt, at fremadrettet ikke bruges som tidsbetegnelse eller synonym for fremover; ordet har en retningsbetydning og kræver en konkret retningsmæssig mening. Hvis teksten mener fremover eller i den kommende tid, skal den omskrives til et præcist og naturligt dansk udtryk eller en konkret handling. Unaturlig brug af et abstrakt fagbegreb om en person, uforståelige ordkombinationer, uklare handlinger og sætninger, der kræver unødig fortolkning, er revisionskrævende fejl, ikke smagsforskelle. En høj samlet kvalitet må aldrig kompensere for en sådan fejl. Citer den konkrete problematiske formulering og forklar den nødvendige betydningsmæssige rettelse. Godkend kun, når hver sætning består kontrollen. Kræv ikke nye fakta eller ændringer alene for variation.",
   "Returnér kun JSON: {\"reviews\":[{\"index\":0,\"decision\":\"pass\",\"issues\":[]},{\"index\":1,\"decision\":\"revise\",\"issues\":[\"konkret rettelse med belæg\"]},{\"index\":2,\"decision\":\"pass\",\"issues\":[]}]} med præcis tre reviews. Hvert pass har tom issues; hvert revise har mindst én konkret rettelse."
 ].join("\n");
+
+const applicationChiefEditorCorrectionInstructions = [
+  "CHEFREDAKTØR – OBLIGATORISK SLUTREDAKTION: Du skal selv rette den ansøgning, du får. Du er ikke blot bedømmer eller kommentator. Returnér den fulde, færdigrettede ansøgning i feltet text og korte kommentarer om de faktiske rettelser i feltet comments.",
+  "Læs CV, stillingsopslag, kommunikationsplan og den aktuelle ansøgning samlet. Kontrollér alle påstande mod kilderne. Du må ikke opfinde erfaring, ansvar, motivation, resultater, kompetencer eller virksomhedsbehov.",
+  "Prioritér modtagerens forståelse og kandidatens Tone of Voice. Fjern irrelevante CV-detaljer og tekniske begreber, som opslaget ikke efterspørger, og som ikke er nødvendige for at dokumentere et centralt krav. Omsæt relevant erfaring til konkrete handlinger i almindeligt, naturligt dansk.",
+  "Find gentagelser på betydningsniveau. To sætninger, der siger det samme med forskellige ord, skal samles, differentieres eller fjernes. Gennemgå sætningsstarter og afsnitsrytme. Reducér unødige Jeg-starter, men behold et naturligt og aktivt jeg-sprog.",
+  "Fjern uopfordrede forbehold om, at en branche eller opgave er ny for kandidaten, eller at kandidaten mangler direkte brancheerfaring. Skjul ikke et reelt, centralt kompetencegab; beskriv det kun, hvis det kræver en ærlig afklaring, og forbind det med dokumenterede overførbare kompetencer.",
+  "Ret uklare formuleringer, unaturlige ordkombinationer, konsulentsprog, fyld, gentagelser og sætninger, der ikke tilfører en selvstændig pointe. Hver sætning skal hjælpe modtageren med at forstå kandidatens erfaring, arbejdsform, motivation eller konkrete relevans.",
+  "Bevar greetingLine, approvedOpening, approvedClosing, Mange hilsner og //Jacob ordret og i den eksisterende rækkefølge. Bevar den valgte længde og forslagets faglige vinkel. Du må omskrive eller fjerne den frie brødtekst, men ikke ændre faste hilsner eller godkendte formuleringer.",
+  "Foretag kun rettelser, der reelt forbedrer teksten. Hvis teksten allerede er skarp, naturlig, relevant og uden gentagelser, så returnér den uændret og en tom comments-liste. Hvis du ændrer teksten, skal comments indeholde 1–4 korte, konkrete beskrivelser af de rettelser, du faktisk har foretaget. Kommentarerne må ikke beskrive ændringer, du ikke har lavet.",
+  "Returnér kun gyldig JSON i formen {\"text\":\"hele den færdigrettede ansøgning\",\"comments\":[\"konkret rettelse og begrundelse\"]}. Ingen analyse, ingen ny titel og ingen tekst uden for JSON."
+].join("\n");
+
+function normalizeChiefEditorCorrection(raw, meta, index, original) {
+  const draft = normalizeApplicationDraft(raw, meta, index, original);
+  const comments = Array.isArray(raw?.comments)
+    ? raw.comments.filter(value => typeof value === "string" && value.trim()).slice(0,4).map(value => value.trim().slice(0,360))
+    : [];
+  const changed = draft.text !== original.text;
+  if (changed && !comments.length) throw Error("Chefredaktøren rettede teksten uden at beskrive rettelserne.");
+  return { draft, comments: changed ? comments : [] };
+}
 
 function normalizeEditorialPlan(raw) {
   if (!Array.isArray(raw?.angles) || raw.angles.length !== 3) throw Error("Ugyldig kommunikationsplan.");
@@ -535,7 +558,7 @@ module.exports = async function handler(req, res) {
   function sendOutcome(outcome, stage, result = outcome.result) {
     if (outcome.failure) {
       const failure = outcome.failure;
-      const prefix = stage === "writing" ? "Skrivning af udkast: " : stage === "strategy" ? "Kommunikationsanalyse: " : stage.startsWith("copywriter-") ? "Copywriter-redigering: " : stage.startsWith("revision-") ? "Redaktionel revision: " : stage === "chief-review" ? "Chefredaktør: " : "";
+      const prefix = stage === "writing" ? "Skrivning af udkast: " : stage === "strategy" ? "Kommunikationsanalyse: " : stage.startsWith("copywriter-") ? "Copywriter-redigering: " : stage.startsWith("revision-") ? "Redaktionel revision: " : stage.startsWith("chief-review") ? "Chefredaktør: " : "";
       return send(res, failure.status, { error: prefix + failure.error + " Teknisk reference: " + requestId, requestId, errorType: failure.errorType });
     }
     return send(res, 200, { ok:true, provider:"OpenAI API", model:outcome.actualModel, requestedModel:model, reasoningEffort:outcome.reasoningEffort || effort, requestId, attempt:outcome.attempt, ...result });
@@ -566,8 +589,8 @@ module.exports = async function handler(req, res) {
     function distinct(items) { return new Set(items.map(x=>x.text)).size === 3; }
     if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Copywriteren returnerede ikke tre forskellige forslag.",false)},"chief-review");
 
-    async function review(items) {
-      return runStage("chief-review", applicationChiefEditorInstructions + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items,job));
+    async function review(items, stage = "chief-review") {
+      return runStage(stage, applicationChiefEditorInstructions + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items,job));
     }
     let judgment = await review(drafts);
     if (judgment.failure) return sendOutcome(judgment,"chief-review");
@@ -582,12 +605,49 @@ module.exports = async function handler(req, res) {
       if (judgment.failure) return sendOutcome(judgment,"chief-review");
       if (judgment.result.some(r=>r.decision!=="pass")) return sendOutcome({failure:fail(422,"editorial_quality","Chefredaktøren fandt fortsat væsentlige sproglige eller faglige fejl efter revisionen. Prøv igen.",false)},"chief-review");
     }
-    // No linguistic rewriting after approval: these are exactly the reviewed texts.
-    return sendOutcome(judgment,"chief-review",{
+    // Mandatory chief-editor correction: the editor rewrites each final draft itself and records only changes actually made.
+    const editorialComments = [[],[],[]];
+    function addEditorialComments(index, comments) {
+      editorialComments[index] = [...new Set([...editorialComments[index], ...comments])].slice(0,6);
+    }
+    async function correctWithChiefEditor(draft,index,issues=[]) {
+      const stage = "chief-review-edit-" + (index+1);
+      const instructions = applicationChiefEditorCorrectionInstructions + "\n\n" + style;
+      const editInput = JSON.stringify({ ...source, editorialPlan: strategy.result[index], draft, editorialIssues: Array.isArray(issues) ? issues : [] });
+      return runStage(stage,instructions,editInput,decoded => normalizeChiefEditorCorrection(decoded,draftMeta,index,draft));
+    }
+    const chiefEdits = await Promise.all(drafts.map((draft,index)=>correctWithChiefEditor(draft,index,[])));
+    const failedChiefEdit = chiefEdits.findIndex(x=>x.failure);
+    if (failedChiefEdit >= 0) return sendOutcome(chiefEdits[failedChiefEdit],"chief-review-edit-"+(failedChiefEdit+1));
+    drafts = chiefEdits.map(x=>x.result.draft);
+    chiefEdits.forEach((x,index)=>addEditorialComments(index,x.result.comments));
+    if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Chefredaktørens rettelser gjorde ikke forslagene tilstrækkeligt forskellige.",false)},"chief-review");
+
+    // A separate final audit verifies the texts after the chief editor's corrections.
+    let finalJudgment = await review(drafts,"chief-review-final");
+    if (finalJudgment.failure) return sendOutcome(finalJudgment,"chief-review-final");
+    const finalRevisions = finalJudgment.result.filter(r=>r.decision==="revise");
+    if (finalRevisions.length) {
+      const finalEdits = await Promise.all(finalRevisions.map(r=>correctWithChiefEditor(drafts[r.index],r.index,r.issues)));
+      const failedFinalEdit = finalEdits.findIndex(x=>x.failure);
+      if (failedFinalEdit >= 0) return sendOutcome(finalEdits[failedFinalEdit],"chief-review-edit-"+(finalRevisions[failedFinalEdit].index+1));
+      finalEdits.forEach((x,i)=>{
+        const index=finalRevisions[i].index;
+        drafts[index]=x.result.draft;
+        addEditorialComments(index,x.result.comments);
+      });
+      if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Chefredaktørens sidste rettelser gjorde ikke forslagene tilstrækkeligt forskellige.",false)},"chief-review");
+      finalJudgment = await review(drafts,"chief-review-final-2");
+      if (finalJudgment.failure) return sendOutcome(finalJudgment,"chief-review-final-2");
+      if (finalJudgment.result.some(r=>r.decision!=="pass")) return sendOutcome({failure:fail(422,"editorial_quality","Chefredaktøren fandt fortsat væsentlige fejl efter den afsluttende rettelse. De tidligere forslag er bevaret; prøv igen.",false)},"chief-review-final-2");
+    }
+    const editorialNotes = editorialComments.map((comments,index)=>({ index, title:drafts[index].title, comments })).filter(note=>note.comments.length);
+    return sendOutcome(finalJudgment,"chief-review",{
       drafts,
+      editorialNotes,
       styleVersion:"v2",
-      editorialVersion:"v3.1",
-      notice:"Tre AI-udkast individuelt redigeret og gennemgået af chefredaktøren. Gennemgå selv fakta og formuleringer."
+      editorialVersion:"v4",
+      notice:"Tre AI-udkast er skrevet, individuelt redigeret og afslutningsvist rettet og kontrolleret af chefredaktøren. Gennemgå selv fakta og formuleringer."
     });
   }
 

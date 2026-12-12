@@ -517,7 +517,7 @@ module.exports = async function handler(req, res) {
     // Independent edits in parallel. Each editor receives just one draft, the sources and its own angle.
     async function editOne(draft,index,issues) {
       const stage = (issues ? "revision-" : "copywriter-") + (index+1);
-      const individual = applicationCopywriterInstructions + "\n\n" + applicationQualityPrinciples + "\n\nDu redigerer KUN det ene forslag i inputtet. Bevar dets vinkel. De øvrige forslag redigeres separat. Returnér kun JSON med ét text-felt. " + (issues ? "Ret alle chefredaktørens konkrete indvendinger uden at opfinde fakta. " : "") + style;
+      const individual = applicationCopywriterInstructions + "\n\nDu redigerer KUN det ene forslag i inputtet. Bevar dets vinkel. De øvrige forslag redigeres separat. Returnér kun JSON med ét text-felt. " + (issues ? "Ret alle chefredaktørens konkrete indvendinger uden at opfinde fakta. " : "") + style;
       const editInput = JSON.stringify({ ...source, editorialPlan: strategy.result[index], draft, ...(issues ? { editorialIssues: issues } : {}) });
       return runStage(stage,individual,editInput,decoded => normalizeApplicationDraft(decoded,draftMeta,index,draft));
     }
@@ -529,7 +529,7 @@ module.exports = async function handler(req, res) {
     if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Copywriteren returnerede ikke tre forskellige forslag.",false)},"chief-review");
 
     async function review(items, stage = "chief-review") {
-      return runStage(stage, applicationChiefEditorInstructions + "\n\n" + applicationQualityPrinciples + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items));
+      return runStage(stage, applicationChiefEditorInstructions + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items));
     }
     let judgment = await review(drafts);
     if (judgment.failure) return sendOutcome(judgment,"chief-review");
@@ -551,7 +551,7 @@ module.exports = async function handler(req, res) {
     }
     async function correctWithChiefEditor(draft,index,issues=[]) {
       const stage = "chief-review-edit-" + (index+1);
-      const instructions = applicationChiefEditorCorrectionInstructions + "\n\n" + applicationQualityPrinciples + "\n\n" + style;
+      const instructions = applicationChiefEditorCorrectionInstructions + "\n\n" + style;
       const editInput = JSON.stringify({ ...source, editorialPlan: strategy.result[index], draft, editorialIssues: Array.isArray(issues) ? issues : [] });
       return runStage(stage,instructions,editInput,decoded => normalizeChiefEditorCorrection(decoded,draftMeta,index,draft));
     }

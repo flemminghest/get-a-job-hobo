@@ -20,6 +20,20 @@ When configured, the panel supports four material types: CV, job application, ar
 
 The API key remains only in Vercel's server-side environment. The endpoint URL and access code are stored in this browser's local storage, not in the public Git repository or the app's CV/job backup. Anyone with access to this browser profile may be able to inspect local browser storage; do not use a shared or untrusted browser. Do not commit `OPENAI_API_KEY` or `APP_ACCESS_CODE` to Git.
 
+## Isolated AI testing for the prototype branch
+
+The prototype branch must use its own Vercel Preview deployment and AI endpoint. The prototype frontend now selects its own `/api/panel-review` endpoint automatically; it must not send application-generation requests to the production endpoint.
+
+For the branch `prototype/company-profiles-and-pdf-fix`:
+
+1. In Vercel, open **Settings → Environment Variables**.
+2. Add `OPENAI_API_KEY` with a dedicated OpenAI API key for testing. Select **Preview** as the target and scope it to this Git branch where Vercel offers the Git-branch selector.
+3. Add `APP_ACCESS_CODE` with a separate, long passphrase for the preview environment. Do not reuse or expose the production access code unless you have a deliberate reason.
+4. Save the variables and trigger a new deployment of the prototype branch so the Preview Function receives them.
+5. Open the prototype branch alias, go to **Spørg panelet → AI-indstillinger**, enter the preview access code and save/test the connection. The endpoint field should point to the prototype's own domain and end in `/api/panel-review`.
+
+The preview deployment currently has no branch-scoped `OPENAI_API_KEY` or `APP_ACCESS_CODE`. Until both are configured in Vercel Preview and the branch is redeployed, the prototype's AI endpoint will return a configuration error. Production environment variables are not copied automatically and production is not used as a fallback.
+
 ## Privacy and cost
 
 When AI mode is used, the selected material, its type, any optional context and selected persona names are sent to the Vercel endpoint and forwarded to the OpenAI API for the requested assessment. Do not include information you do not want to submit to those services. The model's observations and rewrites must be verified before using them.

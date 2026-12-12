@@ -443,6 +443,18 @@ label{font-size:14px;font-weight:750}
 #proposals .proposal-focus{margin:0;font-size:13px;line-height:1.5}
 #proposals .proposal-preview{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;color:#354b63;margin:13px 0 18px;font-size:15px;max-width:100%}
 #proposals .proposal-card button{margin-top:2px}
+.proposal-editorial-box[hidden]{display:none!important}
+.proposal-editorial-box{padding:13px 16px;border:1px solid #d8e5f3;border-radius:14px;background:#f7faff;color:#314963}
+.proposal-editorial-box summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;font-size:13px;font-weight:850;color:#24466e}
+.proposal-editorial-box summary::-webkit-details-marker{display:none}
+.proposal-editorial-box summary:after{content:'⌄';color:#6381a4;font-size:17px}
+.proposal-editorial-box[open] summary{padding-bottom:10px;border-bottom:1px solid #e0e9f4}
+.proposal-editorial-content{display:grid;gap:10px;padding-top:10px}
+.proposal-editorial-group{display:grid;gap:5px}
+.proposal-editorial-group>strong{font-size:12px;color:#29486d}
+.proposal-editorial-group ul{margin:0;padding-left:19px}
+.proposal-editorial-group li{margin:0 0 4px;color:#536981;font-size:12px;line-height:1.55}
+.proposal-editorial-group li:last-child{margin-bottom:0}
 /* Get a Job HOBO — refreshed, icon-led UI system */
 :root{
  --ink:#142849;--muted:#60738d;--line:#e3eaf4;--bg:#f4f7fc;--paper:#fff;
@@ -1325,7 +1337,7 @@ body.has-fixed-proposals{padding-bottom:calc(94px + env(safe-area-inset-bottom))
   <div class="application-priority-footer"><div class="app-priority-status" id="applicationPriorityStatus"><span>ⓘ</span> Når alle sliders står på 0, bruges standardvægtningen. Ændringer træder først i kraft, når du klikker “Lav tre nye forslag”.</div></div>
   <div class="application-priority-actions"><button type="button" class="application-generate-button" id="applicationAnalysisGenerateButton" onclick="makeProposals()"><span class="application-generate-icon" aria-hidden="true">✦</span><span>Lav tre nye forslag</span><span class="application-generate-arrow" aria-hidden="true">→</span></button></div>
 </div>
-<div class="card stack application-results-card"><div id="proposalState" class="notice">Vælg længde og eksempelindstilling ovenfor. Analysér først et job under Jobopslag, og lav derefter dine forslag.</div><div id="proposals" class="grid proposal-stack"><div class="empty">Tre forslag vises her, når du har analyseret et job.</div></div><div><label for="apptext">Motiveret ansøgning</label><textarea id="apptext" rows="15" placeholder="Ansøgningen er blank, indtil du vælger et forslag."></textarea></div><div class="toolbar"><button onclick="saveApplication()">Gem ansøgning</button><button class="secondary" onclick="previewApplication()">Vis forhåndsvisning</button><button id="downloadPdfButton" class="secondary" onclick="downloadApplicationPdf()" disabled>Download PDF</button><button class="warn" onclick="clearApplication()">Ryd ansøgning</button></div><div id="appPreview" class="output" hidden></div></div></section>
+<div class="card stack application-results-card"><div id="proposalState" class="notice">Vælg længde og eksempelindstilling ovenfor. Analysér først et job under Jobopslag, og lav derefter dine forslag.</div><details id="proposalEditorialBox" class="proposal-editorial-box" hidden><summary><span>Chefredaktørens kommentarer</span><span id="proposalEditorialCount" class="chip"></span></summary><div id="proposalEditorialContent" class="proposal-editorial-content"></div></details><div id="proposals" class="grid proposal-stack"><div class="empty">Tre forslag vises her, når du har analyseret et job.</div></div><div><label for="apptext">Motiveret ansøgning</label><textarea id="apptext" rows="15" placeholder="Ansøgningen er blank, indtil du vælger et forslag."></textarea></div><div class="toolbar"><button onclick="saveApplication()">Gem ansøgning</button><button class="secondary" onclick="previewApplication()">Vis forhåndsvisning</button><button id="downloadPdfButton" class="secondary" onclick="downloadApplicationPdf()" disabled>Download PDF</button><button class="warn" onclick="clearApplication()">Ryd ansøgning</button></div><div id="appPreview" class="output" hidden></div></div></section>
 
 <section class="section" id="page-panel"><div class="hero purple"><div class="eyebrow">SPØRG PANELET</div><h1>Få en grundig vurdering af dit materiale.</h1><p>Vælg materialetype, og få en konkret vurdering fra Recruiter, Copywriter, CMO og CEO. Personaerne tilpasser deres kriterier til dokumentet og underbygger observationer med konkrete tekstuddrag og prioriterede forbedringer.</p></div><div class="card stack"><div class="formrow">
 <div class="wide"><label for="panelDocumentType">Hvad vil du have vurderet?</label><select id="panelDocumentType" onchange="updatePanelDocumentType()"><option value="cv">CV</option><option value="application">Jobansøgning</option><option value="article">Artikel / artikler</option><option value="email">E-mail</option><option value="other">Andet materiale</option></select><small>Valget bestemmer, hvilke kriterier og spørgsmål personaerne bruger.</small></div>
@@ -1633,7 +1645,7 @@ body.has-fixed-proposals{padding-bottom:calc(94px + env(safe-area-inset-bottom))
 <script>
 const KEY='gajh_demo_v18';
 const CV_STORAGE_KEY='gajh_private_cv_v1';
-const blank={cv:'',jobtitle:'',company:'',jobtext:'',application:'',applicationThemes:[],applicationThemeWeights:{},applicationAnalysisJobKey:'',applicationAnalysisStatus:'idle',applicationAnalysisNotice:'',proposalTexts:[],proposalTitles:[],proposalFocuses:[],proposalMode:'local',proposalNotice:'',selectedProposal:-1,activeJob:null,history:[],connections:[],savedJobs:[],sources:[],panelText:'',panelDocumentType:'cv',panelJob:'',panelRevision:'',applicationGreetingHex:'#3E7099',applicationSignoffHex:'#1F325E',applicationLinkedInUrl:'',applicationPortraitMode:'photo',applicationPortraitModeChosen:false,applicationPortraitDataUrl:'',networkSearchTerms:'CRM, marketing automation, digital marketing, kampagner, content, dataanalyse, AI',networkSearchLocation:'København og omegn',distanceOrigin:'',jobDistanceMaxKm:50,companyFactsCache:{},networkProspects:[],networkCommunities:[],jobOpportunities:[],followUps:[],networkLastSearch:'',jobLastSearch:''};
+const blank={cv:'',jobtitle:'',company:'',jobtext:'',application:'',applicationThemes:[],applicationThemeWeights:{},applicationAnalysisJobKey:'',applicationAnalysisStatus:'idle',applicationAnalysisNotice:'',proposalTexts:[],proposalTitles:[],proposalFocuses:[],proposalEditorialNotes:[],proposalMode:'local',proposalNotice:'',selectedProposal:-1,activeJob:null,history:[],connections:[],savedJobs:[],sources:[],panelText:'',panelDocumentType:'cv',panelJob:'',panelRevision:'',applicationGreetingHex:'#3E7099',applicationSignoffHex:'#1F325E',applicationLinkedInUrl:'',applicationPortraitMode:'photo',applicationPortraitModeChosen:false,applicationPortraitDataUrl:'',networkSearchTerms:'CRM, marketing automation, digital marketing, kampagner, content, dataanalyse, AI',networkSearchLocation:'København og omegn',distanceOrigin:'',jobDistanceMaxKm:50,companyFactsCache:{},networkProspects:[],networkCommunities:[],jobOpportunities:[],followUps:[],networkLastSearch:'',jobLastSearch:''};
 function safeHttpUrl(raw){try{const u=new URL(String(raw||''));return (u.protocol==='https:'||u.protocol==='http:')?u.href:''}catch(e){return ''}}
 function safeProfileUrl(raw){try{const u=new URL(String(raw||''));return u.protocol==='https:'&&(u.hostname==='linkedin.com'||u.hostname.endsWith('.linkedin.com'))?u.href:''}catch(e){return ''}}
 function safeApplicationLinkedInUrl(raw){
@@ -1801,6 +1813,7 @@ function normalizeState(raw){
   out.proposalTexts=Array.isArray(raw.proposalTexts)?raw.proposalTexts.slice(0,3).filter(v=>typeof v==='string').map(v=>v.slice(0,30000)):[];
  out.proposalTitles=Array.isArray(raw.proposalTitles)?raw.proposalTitles.slice(0,3).filter(v=>typeof v==='string').map(v=>v.slice(0,100)):[];
  out.proposalFocuses=Array.isArray(raw.proposalFocuses)?raw.proposalFocuses.slice(0,3).filter(v=>typeof v==='string').map(v=>v.slice(0,300)):[];
+ out.proposalEditorialNotes=Array.isArray(raw.proposalEditorialNotes)?raw.proposalEditorialNotes.slice(0,3).filter(note=>note&&typeof note==='object'&&!Array.isArray(note)&&Number.isInteger(note.index)&&note.index>=0&&note.index<3).map(note=>({index:note.index,title:typeof note.title==='string'?note.title.slice(0,100):'',comments:Array.isArray(note.comments)?note.comments.filter(v=>typeof v==='string'&&v.trim()).slice(0,6).map(v=>v.trim().slice(0,360)):[]})).filter(note=>note.comments.length):[];
  out.proposalMode=raw.proposalMode==='ai'?'ai':'local';
  out.proposalNotice=typeof raw.proposalNotice==='string'?raw.proposalNotice.slice(0,700):'';
  out.selectedProposal=Number.isInteger(raw.selectedProposal)&&raw.selectedProposal>=0&&raw.selectedProposal<3?raw.selectedProposal:-1;
@@ -2381,7 +2394,7 @@ async function analyzeJob(){
  state.activeJob={id:Date.now(),title,company,contactName,job,contentScore,appScore,matched,gaps,created,sources:state.sources.slice(),liveResearch,competencyAssessment};
  state.history.unshift({id:state.activeJob.id,title,company,contactName,contentScore,appScore,matched,gaps,created,job,liveResearch,competencyAssessment});
  state.history=state.history.slice(0,50);
- state.application='';state.proposalTexts=[];state.selectedProposal=-1;el('apptext').value='';el('appPreview').hidden=true;
+ state.application='';state.proposalTexts=[];state.proposalEditorialNotes=[];state.selectedProposal=-1;el('apptext').value='';el('appPreview').hidden=true;
  renderJobResult();renderProposals();renderHistory();updateOverview();updateIntegrationStatus(liveResearch);
  scheduleFixedProposalsBar();
  const rawCount=Number(liveResearch.rawResultCount)||0;
@@ -2665,17 +2678,18 @@ async function makeProposals(){
   const response=await fetch(settings.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+settings.code},body:JSON.stringify({task:'application-drafts',cv:draftCvContext,candidateClarifications:confirmedClarifications,job:jobText,title:j.title||state.jobtitle||'',company,contactName:contact,greetingLine,authorName:'Jacob',applicationPreferences:{length:p.lengthKey,targetLines:p.lines,includeExamples:p.includeExamples,toneOfVoice:p.toneOfVoice,themes:p.themes,weights:p.weights}}),signal:AbortSignal.timeout(290000)});
   let data;try{data=await response.json()}catch(e){data=null}
   if(!response.ok||!data||!Array.isArray(data.drafts)||data.drafts.length!==3)throw new Error(data&&data.error?data.error:'AI-endpointet returnerede ikke tre gyldige forslag (HTTP '+response.status+').');
-  if(usesSharedProductionAi()&&data.styleVersion!=='v2')throw new Error('Produktions-endpointet returnerede ikke den forventede stilprofil v2. Kontrollér deployment.');
+  if(usesPrototypePreviewAi()&&data.editorialVersion!=='v4')throw new Error('Prototypens AI-endpoint returnerede ikke den nye chefredaktørkontrol. Kontrollér preview-deploymentet.');
   if(modal)modal.dataset.draftPhase='validating';
   setDraftModalProgress(90,'Kontrollerer svaret','Tre forslag modtaget. Kontrollerer struktur og pladsholdere.',2,false);
+  if(usesPrototypePreviewAi()&&data.editorialVersion!=='v4')throw new Error('Prototypens AI-endpoint returnerede ikke den nye chefredaktørkontrol. Kontrollér preview-deploymentet.');
   const texts=data.drafts.map(x=>String(x?.text||'').trim());
   if(texts.some(t=>!t||/\[Dit navn\]|Eksempelvirksomhed|MANGLER INFO/i.test(t)))throw new Error('Et forslag var tomt eller indeholdt en pladsholder.');
   if(new Set(texts).size!==3)throw new Error('AI returnerede ikke tre forskellige forslag.');
   if(getApplicationAnalysisKey()!==targetJobKey)throw new Error('Det aktive jobopslag er ændret. De tidligere forslag er bevaret.');
   // Only replace the previous suggestions after all three are valid. Keep the edited application.
-  state.proposalTexts=texts;state.proposalTitles=data.drafts.map(x=>String(x.title||''));state.proposalFocuses=data.drafts.map(x=>String(x.focus||''));
+  state.proposalTexts=texts;state.proposalTitles=data.drafts.map(x=>String(x.title||''));state.proposalFocuses=data.drafts.map(x=>String(x.focus||''));state.proposalEditorialNotes=Array.isArray(data.editorialNotes)?data.editorialNotes.slice(0,3).filter(note=>note&&Number.isInteger(note.index)&&note.index>=0&&note.index<3).map(note=>({index:note.index,title:String(note.title||'').slice(0,100),comments:Array.isArray(note.comments)?note.comments.filter(v=>typeof v==='string'&&v.trim()).slice(0,6).map(v=>v.trim().slice(0,360)):[]})).filter(note=>note.comments.length):[];
   state.selectedProposal=-1;state.proposalMode='ai';state.generatingProposals=false;
-  state.proposalNotice='Tre AI-udkast er klar'+(data.model?' ('+String(data.model)+')':'')+'. Gennemgå fakta og formuleringer. Din eksisterende redigerede ansøgning er bevaret.';
+  state.proposalNotice='Tre AI-udkast er klar'+(data.model?' ('+String(data.model)+')':'')+'. '+(state.proposalEditorialNotes.length?'Chefredaktøren har foretaget rettelser. Se kommentarerne under forslagene.':'Chefredaktøren har gennemgået alle tre forslag. Gennemgå selv fakta og formuleringer.')+' Din eksisterende redigerede ansøgning er bevaret.';
   try{
    const now=new Date().toISOString();
    sessionStorage.setItem('gajh_ai_last_success',now);sessionStorage.removeItem('gajh_ai_last_error');
@@ -3085,13 +3099,22 @@ function exportJob(){
 function renderProposals(){
  const trigger=el('makeJobProposals');if(trigger){trigger.disabled=!state.activeJob||!!state.generatingProposals;trigger.textContent=state.generatingProposals?'Skriver forslag…':'Lav 3 ansøgningsforslag'}
  const p=state.proposalTexts||[];
- const defaultTitles=['Fagligt velfunderet','Personlig faglighed','Fremadrettet bidrag'];
+ const defaultTitles=['Fagligt velfunderet','Personlig faglighed','Konkret bidrag i stillingen'];
  if(state.generatingProposals){
   el('proposalState').textContent=state.proposalNotice||'AI-genereringen er i gang…';
   el('proposalState').className='notice';
  }else{
   el('proposalState').textContent=state.proposalNotice||(p.length?'Vælg et forslag. Hele ansøgningen vises herunder; teksten kopieres først til editoren, når du aktivt vælger et forslag.':'Ingen forslag endnu. Analysér et job under Jobopslag først.');
   el('proposalState').className='notice '+(String(state.proposalNotice||'').startsWith('AI-genereringen fejlede:')?'warnbox':state.proposalMode==='ai'?'goodbox':p.length?'':'warnbox');
+ }
+ const editorialBox=el('proposalEditorialBox');
+ const editorialNotes=Array.isArray(state.proposalEditorialNotes)?state.proposalEditorialNotes:[];
+ const editorialCount=editorialNotes.reduce((total,note)=>total+(Array.isArray(note.comments)?note.comments.length:0),0);
+ if(editorialBox){
+  editorialBox.hidden=editorialCount===0;
+  editorialBox.open=editorialCount>0;
+  if(el('proposalEditorialCount'))el('proposalEditorialCount').textContent=editorialCount+' rettelse'+(editorialCount===1?'':'r');
+  if(el('proposalEditorialContent'))el('proposalEditorialContent').innerHTML=editorialNotes.map(note=>'<section class="proposal-editorial-group"><strong>Forslag '+(Number(note.index)+1)+' — '+escapeHtml(note.title||defaultTitles[note.index]||'Ansøgningsforslag')+'</strong><ul>'+note.comments.map(comment=>'<li>'+escapeHtml(comment)+'</li>').join('')+'</ul></section>').join('');
  }
  el('proposals').className='grid proposal-stack';
  el('proposals').innerHTML=p.length?p.map((text,i)=>{
@@ -3711,16 +3734,17 @@ function panelFacts(text,job){
  const jobTerms=jobWords.filter(w=>w.length>=5);
  return {text,lower,lines,wordCount,headings,actionCount,resultEvidence,genericEvidence,hasDates,hasContact,overlaps,overlapRatio,jobTerms,marketingFound,leadershipFound,commercialFound,uniqueTokens:uniqueTokens.length,repetition,jobProvided:!!job.trim(),hasExperienceHeading:headings.includes('Erfaring'),hasProfileHeading:headings.includes('Profil eller resumé'),hasSkillsHeading:headings.includes('Kompetencer'),hasEducationHeading:headings.includes('Uddannelse')};
 }
-function usesSharedProductionAi(){
- return location.hostname==='get-a-job-hobo-git-prototype-company-prof-f9409f-get-a-job-hobo.vercel.app';
+function usesPrototypePreviewAi(){
+ const host=String(location.hostname||'').toLowerCase();
+ return host!=='get-a-job-hobo.vercel.app'&&host.startsWith('get-a-job-hobo-')&&host.endsWith('.vercel.app');
 }
 function getPanelAiSettings(){
  let url='',code='';
  try{url=localStorage.getItem('gajh_ai_endpoint')||'';code=localStorage.getItem('gajh_ai_access_code')||''}catch(e){}
  try{if(!code){code=sessionStorage.getItem('gajh_ai_access_code')||''}}catch(e){}
  const productionEndpoint='https://get-a-job-hobo.vercel.app/api/panel-review';
- // The approved prototype uses the configured production backend. Keep the saved access code.
- if(usesSharedProductionAi())return {url:productionEndpoint,code};
+ // Every Vercel preview uses its own branch deployment and preview environment, never the production AI endpoint.
+ if(usesPrototypePreviewAi())return {url:location.origin+'/api/panel-review',code};
  return {url:url||productionEndpoint,code};
 }
 function loadPanelAiSettings(){
@@ -3728,10 +3752,10 @@ function loadPanelAiSettings(){
  if(el('panelAiUrl'))el('panelAiUrl').value=saved.url;
  if(el('panelAiCode'))el('panelAiCode').value=saved.code;
  if(el('panelAiStatus')){
-  el('panelAiStatus').textContent=saved.url&&saved.code?'AI-endpoint er fundet. Adgangskoden gemmes kun lokalt i denne browser.':'Vercel-endpointet i produktion er udfyldt automatisk. Indtast den eksisterende APP_ACCESS_CODE, gem og test forbindelsen.';
-  el('panelAiStatus').className='notice '+(saved.url&&saved.code?'goodbox':'warnbox');
+  el('panelAiStatus').textContent=usesPrototypePreviewAi()?'Prototypen bruger sin egen preview-backend. Vercel Preview skal have OPENAI_API_KEY og APP_ACCESS_CODE konfigureret; produktions-endpointet bruges ikke. Indtast preview-adgangskoden nedenfor.':saved.url&&saved.code?'AI-endpoint er fundet. Adgangskoden gemmes kun lokalt i denne browser.':'Vercel-endpointet i produktion er udfyldt automatisk. Indtast den eksisterende APP_ACCESS_CODE, gem og test forbindelsen.';
+  el('panelAiStatus').className='notice '+(usesPrototypePreviewAi()?'warnbox':saved.url&&saved.code?'goodbox':'warnbox');
  }
- const settings=el('panelAiSettings');if(settings)settings.open=!(saved.url&&saved.code);
+ const settings=el('panelAiSettings');if(settings)settings.open=usesPrototypePreviewAi()||!(saved.url&&saved.code);
  updateModelIntegrationStatus();
 }
 function savePanelAiSettings(silent){
@@ -3746,7 +3770,7 @@ function savePanelAiSettings(silent){
   if(!silent)notify('panelAiStatus','Brug endpointets fulde HTTPS-URL, som skal slutte med /api/panel-review.','warnbox');
   return false;
  }
- if(usesSharedProductionAi()&&url.replace(/\/$/,'')!=='https://get-a-job-hobo.vercel.app/api/panel-review'){if(!silent)notify('panelAiStatus','Denne prototype bruger produktions-endpointet. Brug den automatisk udfyldte adresse.','warnbox');return false}
+ if(usesPrototypePreviewAi()&&url.replace(/\/$/,'')!==(location.origin+'/api/panel-review')){if(!silent)notify('panelAiStatus','Prototypen skal bruge sin egen preview-backend. Produktions-endpointet må ikke bruges til AI-test.','warnbox');return false}
  const previous=getPanelAiSettings();
  const credentialsChanged=previous.url!==url||previous.code!==code;
  try{
@@ -4196,7 +4220,7 @@ function exportBackup(){download('get-a-job-hobo-backup.json',JSON.stringify(sta
 function restoreBackup(ev){const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const obj=JSON.parse(r.result);if(!obj||typeof obj!=='object')throw Error('invalid');state=normalizeState(obj);if(state.cv.trim()&&!persistCV(state.cv))throw Error('cv_storage_failed');if(!state.cv.trim())state.cv=readSavedCV();persist();hydrate();notify('backupmsg','Backup gendannet. CV er gemt separat og kontrolleret.','goodbox')}catch(e){notify('backupmsg','Backup kunne ikke gendannes fuldt ud. Kontrollér lagerpladsen og prøv igen.','warnbox')}};r.readAsText(f);ev.target.value=''}
 function clearAll(){if(!confirm('Dette sletter CV, job, ansøgning, historik, kilder og importerede forbindelser fra denne browser. Fortsætte?'))return;try{localStorage.removeItem(CV_STORAGE_KEY)}catch(e){notify('backupmsg','CV kunne ikke slettes fra lageret. Ingen øvrige data blev ændret.','warnbox');return}state={...blank};persist();hydrate();notify('backupmsg','Lokale data slettet.','goodbox')}
 function renderHistory(){const list=el('historyList');list.innerHTML=state.history.length?state.history.map(h=>{const m=getSourceCoverageMetrics(h.liveResearch);return '<div class="item"><h3>'+escapeHtml(h.title||'Job uden titel')+'</h3><p>'+escapeHtml(h.company||'')+' · '+new Date(h.created).toLocaleString('da-DK')+'</p>'+(h.competencyAssessment&&h.competencyAssessment.coverageScore!=null?'<span class="chip">Kompetencedokumentation '+h.competencyAssessment.coverageScore+'/100</span>':h.contentScore!=null?'<span class="chip">Ældre tekstmatch '+h.contentScore+'/100</span>':'<span class="chip">Gemt uden analyse</span>')+(h.liveResearch?'<span class="chip">Kilder '+m.relevant.length+' · '+m.domains.length+' domæner</span>':'')+'<button class="secondary" style="margin-top:8px" onclick="loadHistory('+h.id+')">Åbn job</button></div>'}).join(''):'<div class="empty">Ingen gemte analyser endnu.</div>'}
-function loadHistory(id){const h=state.history.find(x=>x.id===id);if(!h)return;el('jobtitle').value=h.title||'';el('company').value=h.company||'';el('jobtext').value=h.job||'';el('jobContactName').value=h.contactName||'';state.jobContactName=h.contactName||'';if(h.contentScore!=null){state.activeJob={...h,matched:Array.isArray(h.matched)?h.matched:[],gaps:Array.isArray(h.gaps)?h.gaps:[],sources:[],competencyAssessment:h.competencyAssessment||buildCompetencyAssessment(h.job||'',state.cv||'',h.title||'',h.liveResearch)};state.proposalTexts=[];state.application='';state.selectedProposal=-1;el('apptext').value='';renderJobResult();renderProposals();fixedProposalsActivated=true;fixedProposalsReady=false;fixedProposalsTimer=null}go('job')}
+function loadHistory(id){const h=state.history.find(x=>x.id===id);if(!h)return;el('jobtitle').value=h.title||'';el('company').value=h.company||'';el('jobtext').value=h.job||'';el('jobContactName').value=h.contactName||'';state.jobContactName=h.contactName||'';if(h.contentScore!=null){state.activeJob={...h,matched:Array.isArray(h.matched)?h.matched:[],gaps:Array.isArray(h.gaps)?h.gaps:[],sources:[],competencyAssessment:h.competencyAssessment||buildCompetencyAssessment(h.job||'',state.cv||'',h.title||'',h.liveResearch)};state.proposalTexts=[];state.proposalEditorialNotes=[];state.application='';state.selectedProposal=-1;el('apptext').value='';renderJobResult();renderProposals();fixedProposalsActivated=true;fixedProposalsReady=false;fixedProposalsTimer=null}go('job')}
 function exportHistory(){const text=state.history.map(h=>[h.title,h.company,h.created,h.contentScore!=null?'Match '+h.contentScore:'/'].join(' · ')+'\n'+h.job).join('\n\n---\n\n');download('jobhistorik.txt',text||'Ingen historik endnu.')}
 function hydrate(){el('cvtext').value=state.cv||'';el('jobtitle').value=state.jobtitle||'';el('company').value=state.company||'';el('jobContactName').value=state.jobContactName||'';el('jobtext').value=state.jobtext||'';el('apptext').value=state.application||'';el('panelDocumentType').value=state.panelDocumentType||'cv';el('paneltext').value=state.panelText||'';el('paneljob').value=state.panelJob||'';el('panelrevision').value=state.panelRevision||'';updatePanelDocumentType(false);renderJobResult();renderProposals();renderSources();renderHistory();renderNetwork();updateOverview()}
 let cvAutoSaveTimer=null;

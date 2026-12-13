@@ -138,6 +138,7 @@ const applicationChiefEditorInstructions = [
 const applicationChiefEditorCorrectionInstructions = [
   "CHEFREDAKTØR – OBLIGATORISK SLUTREDAKTION: Du skal selv rette den ansøgning, du får. Du er ikke blot bedømmer eller kommentator. Returnér den fulde, færdigrettede ansøgning i feltet text og korte kommentarer om de faktiske rettelser i feltet comments.",
   "Læs CV, stillingsopslag, kommunikationsplan og den aktuelle ansøgning samlet. Kontrollér alle påstande mod kilderne. Du må ikke opfinde erfaring, ansvar, motivation, resultater, kompetencer eller virksomhedsbehov.",
+  "Hvis input indeholder editorialIssues, brug dem som en tjekliste: Kontrollér hvert punkt mod den aktuelle ansøgning, og ret kun det, der stadig er relevant. Hvis copywriteren allerede har løst et punkt, må du ikke genindføre problemet.",
   "Prioritér modtagerens forståelse og kandidatens Tone of Voice. Fjern irrelevante CV-detaljer og tekniske begreber, som opslaget ikke efterspørger, og som ikke er nødvendige for at dokumentere et centralt krav. Omsæt relevant erfaring til konkrete handlinger i almindeligt, naturligt dansk.",
   "Find gentagelser på betydningsniveau. To sætninger, der siger det samme med forskellige ord, skal samles, differentieres eller fjernes. Gennemgå sætningsstarter og afsnitsrytme. Reducér unødige Jeg-starter, men behold et naturligt og aktivt jeg-sprog.",
   "Fjern uopfordrede forbehold om, at en branche eller opgave er ny for kandidaten, eller at kandidaten mangler direkte brancheerfaring. Skjul ikke et reelt, centralt kompetencegab; beskriv det kun, hvis det kræver en ærlig afklaring, og forbind det med dokumenterede overførbare kompetencer.",
@@ -497,7 +498,7 @@ module.exports = async function handler(req, res) {
       ? JSON.stringify({ requestedOutputFormat: "json", title: title || null, company: company || null, job, task: "Identificér de 4–6 vigtigste krav, ønsker, opgaver eller arbejdsværdier i dette konkrete stillingsopslag." })
       : JSON.stringify({ requestedOutputFormat: "json", documentType, material: cv, context: job || null, selectedRoles: roles });
   const requestId = crypto.randomUUID();
-  const started = Date.now(), deadline = started + 270_000;
+  const started = Date.now(), deadline = started + 285_000;
   const maxTokens = task === "application-drafts" ? 5500 : task === "application-analysis" ? 1400 : 7000;
   const styleInstructions = task === "application-drafts"
     ? applicationStyleInstructions + "\n\n" + (hasApplicationPreferences ? applicationDraftPreferenceInstructions(applicationPreferences) : "") + "\nBrug greetingLine ordret og afslut med //Jacob. Kun JSON."
@@ -505,9 +506,15 @@ module.exports = async function handler(req, res) {
   const fail = (status,errorType,error,retryable,delay=800) => ({status,errorType,error,retryable,delay});
   async function runStage(stage, stageInstructions, stageInput, validate) {
     let failure;
+    const chiefReview = /^chief-review(?:-final(?:-\\d+)?)?$/.test(stage);
     const editorial = /^(?:copywriter-|revision-|chief-review)/.test(stage);
-    const stageEffort = editorial ? editorEffort : stage === "strategy" ? "medium" : effort;
-    const stageMaxTokens = editorial ? 8500 : stage === "strategy" ? 3500 : maxTokens;
+    // Keep deep reasoning for actual rewrites. Reviews use medium reasoning so
+    // they do not consume the time needed for the mandatory chief-editor pass.
+    const stageEffort = chiefReview
+      ? (editorEffort === "low" ? "low" : "medium")
+      : editorial ? editorEffort : stage === "strategy" ? "medium" : effort;
+    const stageMaxTokens = chiefReview ? 5000 : editorial ? 8500 : stage === "strategy" ? 3500 : maxTokens;
+    const stageStarted = Date.now();
     for (let attempt=1;attempt<=2;attempt++) {
       const remaining = deadline-Date.now();
       if (remaining<5000) break;
@@ -540,7 +547,7 @@ module.exports = async function handler(req, res) {
             const decoded=JSON.parse(outputText);
             const actualModel=typeof payload?.model==="string"?payload.model:model;
             const result = validate(decoded);
-            console.info("[panel-review] success",{requestId,task,stage,model:actualModel,attempt,status:upstream.status,durationMs:Date.now()-started});
+            console.info("[panel-review] success",{requestId,task,stage,model:actualModel,attempt,status:upstream.status,stageDurationMs:Date.now()-stageStarted,totalDurationMs:Date.now()-started,remainingMs:Math.max(0,deadline-Date.now())});
             return { result, actualModel, attempt, reasoningEffort:stageEffort };
           }catch(_){failure=fail(502,"invalid_response","Sprogmodellen returnerede ikke et gyldigt svar med den valgte struktur og længde.",true)}
         }
@@ -548,7 +555,7 @@ module.exports = async function handler(req, res) {
         const timeout=/timeout|abort/i.test(String(error?.name||""));
         failure=fail(timeout?504:502,timeout?"timeout":"network",timeout?"Forbindelsen til OpenAI tog for lang tid.":"Vercel kunne ikke oprette forbindelse til OpenAI.",true);
       }
-      console.warn("[panel-review] failure",{requestId,task,stage,model,attempt,errorType:failure.errorType,status:upstream?.status||failure.status,durationMs:Date.now()-started});
+      console.warn("[panel-review] failure",{requestId,task,stage,model,attempt,errorType:failure.errorType,status:upstream?.status||failure.status,stageDurationMs:Date.now()-stageStarted,totalDurationMs:Date.now()-started,remainingMs:Math.max(0,deadline-Date.now())});
       if(attempt===2||!failure.retryable||deadline-Date.now()<failure.delay+5000)break;
       await new Promise(resolve=>setTimeout(resolve,failure.delay));
     }
@@ -592,30 +599,30 @@ module.exports = async function handler(req, res) {
     async function review(items, stage = "chief-review") {
       return runStage(stage, applicationChiefEditorInstructions + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items,job));
     }
-    let judgment = await review(drafts);
+    const judgment = await review(drafts);
     if (judgment.failure) return sendOutcome(judgment,"chief-review");
     const revisions = judgment.result.filter(r=>r.decision==="revise");
-    // The first reviewer pass may request changes. The copywriter/redactor gets one
-    // revision pass, but the chief editor must receive any remaining issues and
-    // correct them rather than being bypassed by an early hard failure.
+    // Preserve the chief editor's original findings as a checklist for the final
+    // correction. The copywriter may already have fixed some of them; the chief
+    // editor verifies each item against the revised text instead of repeating it.
     const pendingChiefIssues = [[],[],[]];
+    revisions.forEach(r=>{
+      pendingChiefIssues[r.index] = Array.isArray(r.issues) ? r.issues : [];
+    });
     if (revisions.length) {
       const repaired = await Promise.all(revisions.map(r=>editOne(drafts[r.index],r.index,r.issues)));
       const failedRepair = repaired.findIndex(x=>x.failure);
       if (failedRepair>=0) return sendOutcome(repaired[failedRepair],"revision-"+(revisions[failedRepair].index+1));
       repaired.forEach((r,i)=>{drafts[revisions[i].index]=r.result;});
       if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Revisionen returnerede ikke tre forskellige forslag.",false)},"chief-review");
-      judgment = await review(drafts);
-      if (judgment.failure) return sendOutcome(judgment,"chief-review");
-      const remainingRevisions = judgment.result.filter(r=>r.decision!=="pass");
-      remainingRevisions.forEach(r=>{pendingChiefIssues[r.index]=Array.isArray(r.issues)?r.issues:[];});
-      if (remainingRevisions.length) {
-        console.warn("[panel-review] chief-editor handoff",{
-          requestId,task,stage:"post-revision",
-          pendingDrafts:remainingRevisions.map(r=>r.index+1),
-          issueCount:remainingRevisions.reduce((total,r)=>total+(Array.isArray(r.issues)?r.issues.length:0),0)
-        });
-      }
+      // Avoid a redundant full review of all three drafts here. The mandatory
+      // chief-editor correction below handles the flagged issues, and the
+      // independent final audit still checks all drafts after those corrections.
+      console.info("[panel-review] chief-editor handoff",{
+        requestId,task,stage:"post-copywriter-revision",
+        pendingDrafts:revisions.map(r=>r.index+1),
+        issueCount:revisions.reduce((total,r)=>total+(Array.isArray(r.issues)?r.issues.length:0),0)
+      });
     }
     // Mandatory chief-editor correction: the editor rewrites each final draft itself and records only changes actually made.
     const editorialComments = [[],[],[]];

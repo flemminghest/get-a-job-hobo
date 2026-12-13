@@ -595,6 +595,10 @@ module.exports = async function handler(req, res) {
     let judgment = await review(drafts);
     if (judgment.failure) return sendOutcome(judgment,"chief-review");
     const revisions = judgment.result.filter(r=>r.decision==="revise");
+    // The first reviewer pass may request changes. The copywriter/redactor gets one
+    // revision pass, but the chief editor must receive any remaining issues and
+    // correct them rather than being bypassed by an early hard failure.
+    const pendingChiefIssues = [[],[],[]];
     if (revisions.length) {
       const repaired = await Promise.all(revisions.map(r=>editOne(drafts[r.index],r.index,r.issues)));
       const failedRepair = repaired.findIndex(x=>x.failure);
@@ -603,7 +607,15 @@ module.exports = async function handler(req, res) {
       if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Revisionen returnerede ikke tre forskellige forslag.",false)},"chief-review");
       judgment = await review(drafts);
       if (judgment.failure) return sendOutcome(judgment,"chief-review");
-      if (judgment.result.some(r=>r.decision!=="pass")) return sendOutcome({failure:fail(422,"editorial_quality","Chefredaktøren fandt fortsat væsentlige sproglige eller faglige fejl efter revisionen. Prøv igen.",false)},"chief-review");
+      const remainingRevisions = judgment.result.filter(r=>r.decision!=="pass");
+      remainingRevisions.forEach(r=>{pendingChiefIssues[r.index]=Array.isArray(r.issues)?r.issues:[];});
+      if (remainingRevisions.length) {
+        console.warn("[panel-review] chief-editor handoff",{
+          requestId,task,stage:"post-revision",
+          pendingDrafts:remainingRevisions.map(r=>r.index+1),
+          issueCount:remainingRevisions.reduce((total,r)=>total+(Array.isArray(r.issues)?r.issues.length:0),0)
+        });
+      }
     }
     // Mandatory chief-editor correction: the editor rewrites each final draft itself and records only changes actually made.
     const editorialComments = [[],[],[]];
@@ -616,7 +628,7 @@ module.exports = async function handler(req, res) {
       const editInput = JSON.stringify({ ...source, editorialPlan: strategy.result[index], draft, editorialIssues: Array.isArray(issues) ? issues : [] });
       return runStage(stage,instructions,editInput,decoded => normalizeChiefEditorCorrection(decoded,draftMeta,index,draft));
     }
-    const chiefEdits = await Promise.all(drafts.map((draft,index)=>correctWithChiefEditor(draft,index,[])));
+    const chiefEdits = await Promise.all(drafts.map((draft,index)=>correctWithChiefEditor(draft,index,pendingChiefIssues[index])));
     const failedChiefEdit = chiefEdits.findIndex(x=>x.failure);
     if (failedChiefEdit >= 0) return sendOutcome(chiefEdits[failedChiefEdit],"chief-review-edit-"+(failedChiefEdit+1));
     drafts = chiefEdits.map(x=>x.result.draft);

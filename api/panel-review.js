@@ -506,7 +506,7 @@ module.exports = async function handler(req, res) {
   const fail = (status,errorType,error,retryable,delay=800) => ({status,errorType,error,retryable,delay});
   async function runStage(stage, stageInstructions, stageInput, validate) {
     let failure;
-    const chiefReview = /^chief-review(?:-final(?:-\\d+)?)?$/.test(stage);
+    const chiefReview = /^chief-review(?:-final(?:-\d+)?)?$/.test(stage);
     const editorial = /^(?:copywriter-|revision-|chief-review)/.test(stage);
     // Keep deep reasoning for actual rewrites. Reviews use medium reasoning so
     // they do not consume the time needed for the mandatory chief-editor pass.

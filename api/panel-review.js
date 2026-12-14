@@ -182,9 +182,18 @@ function findReaderClarityIssues(text, job) {
     }
   }
 
+  // Do not transplant a prior audience's reactivation problem onto a different audience.
+  const priorAudiencePattern = /\b(?:kunder|brugere|abonnenter|medlemmer)\b[^.!?]{0,120}\b(?:holdt op med at reagere|ikke længere reagerede|ikke længere reagerer|var inaktive|blevet inaktive|faldet fra)\b/giu;
+  const jobNamesPriorAudience = /\b(?:kunder|brugere|abonnenter|medlemmer)\b/iu.test(jobSource);
+  if (!jobNamesPriorAudience) {
+    for (const match of source.matchAll(priorAudiencePattern)) {
+      issues.push("Gør erfaringen mindre målgruppespecifik i '" + match[0] + "'. Stillingsopslaget beskriver en anden målgruppe. Beskriv den dokumenterede kompetence, fx målrettet kommunikation eller opfølgning, hvis CV'et giver belæg, men overfør ikke den tidligere målgruppes konkrete adfærd til den nye.");
+    }
+  }
+
   // Testing campaigns is not the same as testing messages.
   const testedMessagePattern = /\b(?:afprøv\w*|test\w*)\s+(?:(?:nye|forskellige|alternative)\s+)?budskab\w*\b|\b(?:afprøvning|test)\s+af\s+(?:(?:nye|forskellige)\s+)?budskab\w*\b|\bbudskab\w*\s+(?:afprøves|testes)\b/giu;
-  const jobExplicitlyTestsMessages = /\b(?:afprøv\w*|test\w*).{0,45}\bbudskab\w*|\bbudskab\w*.{0,45}(?:afprøv\w*|test\w*)/iu.test(jobSource);
+  const jobExplicitlyTestsMessages = /\b(?:afprøv\w*|test\w*)\s+(?:(?:nye|forskellige|alternative)\s+)?budskab\w*\b|\b(?:afprøvning|test)\s+af\s+(?:(?:nye|forskellige)\s+)?budskab\w*\b|\bbudskab\w*\s+(?:afprøves|testes)\b/iu.test(jobSource);
   if (!jobExplicitlyTestsMessages) {
     for (const match of source.matchAll(testedMessagePattern)) {
       issues.push("Ret '" + match[0] + "': Stillingsopslaget beskriver ikke afprøvning eller test af budskaber. Det nævner udvikling af budskaber og afprøvning af kampagner/koncepter, som er to forskellige opgaver. Bevar opslagets præcise opgave og genstand.");

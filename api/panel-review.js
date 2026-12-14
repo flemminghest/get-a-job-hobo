@@ -135,6 +135,16 @@ const applicationChiefEditorInstructions = [
   "Returnér kun JSON: {\"reviews\":[{\"index\":0,\"decision\":\"pass\",\"issues\":[]},{\"index\":1,\"decision\":\"revise\",\"issues\":[\"konkret rettelse med belæg\"]},{\"index\":2,\"decision\":\"pass\",\"issues\":[]}]} med præcis tre reviews. Hvert pass har tom issues; hvert revise har mindst én konkret rettelse."
 ].join("\n");
 
+const applicationJobAdEvidenceInstructions = [
+  "SYSTEMATISK KONTROL AF STILLINGSOPSLAGET: Læs hele stillingsopslaget, ikke kun de mest fremtrædende formuleringer. Brug opslaget som facit for arbejdsgiverens opgaver og CV'et/bekræftede oplysninger som facit for kandidatens erfaring. Hold de to kilder adskilt.",
+  "Gennemgå hver konkret opgave, kanal, leverance og handling i ansøgningen. Find belæg i opslaget for, at opgaven faktisk hører til stillingen, og belæg i CV'et for, at kandidaten har erfaringen. Skeln mellem (1) udtrykkeligt nævnt i opslaget, (2) en forsigtig og bred slutning, der følger naturligt af opslaget, og (3) en specifik opgave eller metode, som ikke er nævnt eller kan udledes sikkert. Kategori 3 skal fjernes. Kategori 2 må kun beskrives på samme brede niveau; gør den ikke mere specifik.",
+  "OPGAVE OG GENSTAND SKAL PASSE SAMMEN: Bevar præcist, hvad opslaget siger, at man skal udvikle, planlægge, gennemføre, afprøve eller evaluere. Hvis opslaget siger, at man skal udvikle og afprøve nye kampagner eller indsamlingskoncepter, er det ikke belæg for at skrive, at man skal afprøve eller teste budskaber. At opslaget efterspørger udvikling af budskaber er heller ikke det samme som budskabstest. Flyt ikke et udsagnsord fra én opgave over på en anden genstand.",
+  "KANALER MÅ IKKE GÆTTES: En generel formulering som 'betalte og egne digitale kanaler' dokumenterer ikke i sig selv, at stillingen indebærer produktion af indhold til sociale medier eller arbejde med bestemte platforme. Nævn kun SoMe, sociale medier, Instagram, Facebook, TikTok, LinkedIn eller andre konkrete kanaler, hvis opslaget faktisk nævner dem, og kandidatens erfaring er dokumenteret og relevant. Udled ikke en konkret produktionsopgave af en bred kanalbeskrivelse.",
+  "OVERFØR IKKE TIDLIGERE MÅLGRUPPER ELLER ARBEJDSGANGE DIREKTE: En erfaring fra kunder, brugere eller en anden målgruppe er ikke automatisk samme opgave eller relation som arbejdet med bidragydere, donorer, medlemmer eller borgere. Overfør kun den dokumenterede kompetence på et passende abstraktionsniveau, fx målrettet kommunikation eller opfølgning, hvis CV'et giver belæg. Beskriv ikke en konkret arbejdsgang hos den nye arbejdsgiver, medmindre opslaget faktisk beskriver den.",
+  "SKELN MELLEM JOBKRAV OG KANDIDATENS ERFARING: At opslaget nævner en opgave, betyder ikke, at kandidaten allerede har udført den. At opgaven står i CV'et, betyder ikke automatisk, at den er relevant for stillingen. Beskriv kandidatens erfaring som direkte erfaring, overførbar kompetence eller et udviklingsønske uden at blande kategorierne. Kommunikationsplanen er en prioritering, ikke en kilde til nye fakta.",
+  "Hvis en konkret formulering ikke kan underbygges af både opslagets opgavebeskrivelse og kandidatens dokumenterede erfaring, så generalisér kun, hvis den underliggende kompetence stadig er relevant og dokumenteret. Ellers fjern den. Opfind ikke detaljer for at gøre bidraget mere konkret. Vælg hellere en præcis, bred formulering end en levende, men forkert antagelse."
+].join("\n");
+
 const applicationChiefEditorCorrectionInstructions = [
   "CHEFREDAKTØR – OBLIGATORISK SLUTREDAKTION: Du skal selv rette den ansøgning, du får. Du er ikke blot bedømmer eller kommentator. Returnér den fulde, færdigrettede ansøgning i feltet text og korte kommentarer om de faktiske rettelser i feltet comments.",
   "Læs CV, stillingsopslag, kommunikationsplan og den aktuelle ansøgning samlet. Kontrollér alle påstande mod kilderne. Du må ikke opfinde erfaring, ansvar, motivation, resultater, kompetencer eller virksomhedsbehov.",
@@ -215,6 +225,32 @@ function findReaderClarityIssues(text, job) {
   const temporalPattern = /\bfremadrettet\s+(?:vil|skal|kan|bør|ønsker|arbejder|arbejde|bruge|anvende|prioritere|fokusere|følge|udvikle|skabe|sikre|være|blive)\b|\b(?:vil|skal|kan|bør|ønsker|arbejder|arbejde|bruge|anvende|prioritere|fokusere|følge|udvikle|skabe|sikre|være|blive)\s+(?:(?:jeg|vi|man|kandidaten)\s+)?fremadrettet\b/giu;
   for (const match of source.matchAll(temporalPattern)) {
     issues.push("Brug ikke 'fremadrettet' som tidsmarkør. Ordet betegner retning, ikke tid. Skriv 'fremover' hvis meningen er tidslig, eller beskriv den konkrete handling uden en unødvendig tidsmarkør.");
+  }
+  // Specific social platforms are not implied by a generic reference to digital channels.
+  const socialChannelPattern = /\b(?:SoMe|sociale\s+medier|Instagram|Facebook|TikTok|LinkedIn|YouTube|Snapchat|Pinterest)\b/giu;
+  const jobNamesSocialChannels = /\b(?:SoMe|sociale\s+medier|Instagram|Facebook|TikTok|LinkedIn|YouTube|Snapchat|Pinterest)\b/iu.test(jobSource);
+  if (!jobNamesSocialChannels) {
+    for (const match of source.matchAll(socialChannelPattern)) {
+      issues.push("Fjern eller generalisér '" + match[0] + "': Stillingsopslaget nævner ikke sociale medier eller denne konkrete platform. 'Betalte og egne digitale kanaler' er ikke i sig selv belæg for produktion af SoMe-indhold. Beskriv kun den bredere digitale erfaring, hvis CV'et understøtter den.");
+    }
+  }
+
+  // Do not transplant a prior audience's reactivation problem onto a different audience.
+  const priorAudiencePattern = /\b(?:kunder|brugere|abonnenter|medlemmer)\b[^.!?]{0,120}\b(?:holdt op med at reagere|ikke længere reagerede|ikke længere reagerer|var inaktive|blevet inaktive|faldet fra)\b/giu;
+  const jobNamesPriorAudience = /\b(?:kunder|brugere|abonnenter|medlemmer)\b/iu.test(jobSource);
+  if (!jobNamesPriorAudience) {
+    for (const match of source.matchAll(priorAudiencePattern)) {
+      issues.push("Gør erfaringen mindre målgruppespecifik i '" + match[0] + "'. Stillingsopslaget beskriver en anden målgruppe. Beskriv den dokumenterede kompetence, fx målrettet kommunikation eller opfølgning, hvis CV'et giver belæg, men overfør ikke den tidligere målgruppes konkrete adfærd til den nye.");
+    }
+  }
+
+  // Testing campaigns is not the same as testing messages.
+  const testedMessagePattern = /\b(?:afprøv\w*|test\w*)\s+(?:(?:nye|forskellige|alternative)\s+)?budskab\w*\b|\b(?:afprøvning|test)\s+af\s+(?:(?:nye|forskellige)\s+)?budskab\w*\b|\bbudskab\w*\s+(?:afprøves|testes)\b/giu;
+  const jobExplicitlyTestsMessages = /\b(?:afprøv\w*|test\w*)\s+(?:(?:nye|forskellige|alternative)\s+)?budskab\w*\b|\b(?:afprøvning|test)\s+af\s+(?:(?:nye|forskellige)\s+)?budskab\w*\b|\bbudskab\w*\s+(?:afprøves|testes)\b/iu.test(jobSource);
+  if (!jobExplicitlyTestsMessages) {
+    for (const match of source.matchAll(testedMessagePattern)) {
+      issues.push("Ret '" + match[0] + "': Stillingsopslaget beskriver ikke afprøvning eller test af budskaber. Det nævner udvikling af budskaber og afprøvning af kampagner/koncepter, som er to forskellige opgaver. Bevar opslagets præcise opgave og genstand.");
+    }
   }
   return [...new Set(issues)];
 }
@@ -597,7 +633,7 @@ module.exports = async function handler(req, res) {
     if (!distinct(drafts)) return sendOutcome({failure:fail(502,"editorial_quality","Copywriteren returnerede ikke tre forskellige forslag.",false)},"chief-review");
 
     async function review(items, stage = "chief-review") {
-      return runStage(stage, applicationChiefEditorInstructions + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items,job));
+      return runStage(stage, applicationChiefEditorInstructions + "\n\n" + applicationJobAdEvidenceInstructions + "\n\n" + style, JSON.stringify({...plannedInput,drafts:items}),decoded => enforceReaderClarityReview(normalizeEditorialReview(decoded),items,job));
     }
     const judgment = await review(drafts);
     if (judgment.failure) return sendOutcome(judgment,"chief-review");
@@ -631,7 +667,7 @@ module.exports = async function handler(req, res) {
     }
     async function correctWithChiefEditor(draft,index,issues=[]) {
       const stage = "chief-review-edit-" + (index+1);
-      const instructions = applicationChiefEditorCorrectionInstructions + "\n\n" + style;
+      const instructions = applicationChiefEditorCorrectionInstructions + "\n\n" + applicationJobAdEvidenceInstructions + "\n\n" + style;
       const editInput = JSON.stringify({ ...source, editorialPlan: strategy.result[index], draft, editorialIssues: Array.isArray(issues) ? issues : [] });
       return runStage(stage,instructions,editInput,decoded => normalizeChiefEditorCorrection(decoded,draftMeta,index,draft));
     }

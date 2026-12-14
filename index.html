@@ -3453,7 +3453,8 @@ async function createApplicationPdfBlob(){
    y+=lineHeight;
   }
  }
- if(y+23>pageHeight-8){newPage()}
+ if(y+lineHeight+23>pageHeight-8){newPage()}
+ y+=lineHeight; // Preserve one blank line between the final paragraph and the sign-off.
  drawPdfClosing(doc,signoffColor,y);
  return await finalizeApplicationPdfBlob(doc.output('blob'));
 }
